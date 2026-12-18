@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity, BarChart3, Biohazard, BookOpen, Compass, Dna, Home, LogIn, LogOut, FlaskConical, HeartPulse, Pause, Play,
   RotateCcw, ShieldPlus, Sparkles, Syringe, Zap,
@@ -8,12 +8,15 @@ import {
   ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 import CellScene from "./components/CellScene";
-import Landing from "./components/Landing";
-import Analytics, { type SavedRun } from "./components/Analytics";
-import Login from "./components/Login";
-import Science from "./components/Science";
-import Triage from "./components/Triage";
 import { SUBSTANCES, simulate, summarise, type SubstanceId } from "./lib/simulation";
+import type { SavedRun } from "./components/Analytics";
+
+// Lazy load heavy route components for code-splitting
+const Landing = lazy(() => import("./components/Landing"));
+const Login = lazy(() => import("./components/Login"));
+const Science = lazy(() => import("./components/Science"));
+const Triage = lazy(() => import("./components/Triage"));
+const Analytics = lazy(() => import("./components/Analytics"));
 
 const UI_SUBSTANCES = SUBSTANCES.filter((s) => s.id !== "paracetamol-overdose");
 const ICONS: Record<string, typeof Syringe> = {
@@ -22,6 +25,21 @@ const ICONS: Record<string, typeof Syringe> = {
   dexamethasone: ShieldPlus,
   "hydrogen-peroxide": FlaskConical,
 };
+
+// Loading fallback for lazy-loaded routes
+function RouteLoadingFallback() {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-[#07110f]">
+      <div className="text-center">
+        <svg className="mx-auto size-8 animate-spin text-teal-300" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+        </svg>
+        <p className="mt-3 text-sm text-zinc-400">Loading...</p>
+      </div>
+    </div>
+  );
+}
 
 function Metric({ label, value, color }: { label: string; value: number; color: string }) {
   return (
@@ -155,11 +173,11 @@ export default function App() {
     </nav>
   );
 
-  if (page === "landing") return (<div className="min-h-screen bg-[#f7f8f5] font-sans">{nav}<Landing onLogin={() => go(user ? "triage" : "login")} onScience={() => go("science")} /></div>);
-  if (page === "triage") return (<div className="min-h-screen bg-[#07110f] font-sans">{nav}<Triage onOpenExplore={() => go("lab")} /></div>);
-  if (page === "science") return (<div className="min-h-screen bg-[#f7f8f5] font-sans">{nav}<Science onLogin={() => go(user ? "triage" : "login")} /></div>);
-  if (page === "login") return (<div className="min-h-screen bg-[#f7f8f5] font-sans">{nav}<Login notice={notice} onLogin={handleLogin} onBack={() => go("landing")} /></div>);
-  if (page === "analytics") return (<div className="min-h-screen bg-[#07110f] font-sans">{nav}<Analytics run={run} saved={saved} onSave={saveRun} onOpenLab={() => go("lab")} /></div>);
+  if (page === "landing") return (<div className="min-h-screen bg-[#f7f8f5] font-sans">{nav}<Suspense fallback={<RouteLoadingFallback />}><Landing onLogin={() => go(user ? "triage" : "login")} onScience={() => go("science")} /></Suspense></div>);
+  if (page === "triage") return (<div className="min-h-screen bg-[#07110f] font-sans">{nav}<Suspense fallback={<RouteLoadingFallback />}><Triage onOpenExplore={() => go("lab")} /></Suspense></div>);
+  if (page === "science") return (<div className="min-h-screen bg-[#f7f8f5] font-sans">{nav}<Suspense fallback={<RouteLoadingFallback />}><Science onLogin={() => go(user ? "triage" : "login")} /></Suspense></div>);
+  if (page === "login") return (<div className="min-h-screen bg-[#f7f8f5] font-sans">{nav}<Suspense fallback={<RouteLoadingFallback />}><Login notice={notice} onLogin={handleLogin} onBack={() => go("landing")} /></Suspense></div>);
+  if (page === "analytics") return (<div className="min-h-screen bg-[#07110f] font-sans">{nav}<Suspense fallback={<RouteLoadingFallback />}><Analytics run={run} saved={saved} onSave={saveRun} onOpenLab={() => go("lab")} /></Suspense></div>);
 
   return (
     <div className="min-h-screen bg-[#07110f] font-sans text-zinc-100">
