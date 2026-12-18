@@ -36,6 +36,8 @@ import {
   type MlCoreResultsFile,
   type TriageResultsFile,
 } from "../lib/triageData";
+import { loadGenePredictions, type GenePredictionsFile } from "../lib/genePredictions";
+import VirtualCellSimulator from "./VirtualCellSimulator";
 
 const glass =
   "rounded-3xl border border-white/10 bg-white/[0.045] p-5 shadow-[0_24px_60px_-32px_rgba(0,0,0,0.8)] backdrop-blur-xl";
@@ -68,9 +70,20 @@ function SampleBadge({ isSample, label }: { isSample: boolean; label?: string })
   );
 }
 
+const EMPTY_GENE_PREDICTIONS: GenePredictionsFile = {
+  schemaVersion: "1.0",
+  status: "generating",
+  oracles: {
+    K562: { oracle: "K562", status: "generating", genes: [] },
+    RPE1: { oracle: "RPE1", status: "generating", genes: [] },
+  },
+};
+
 export default function Triage({ onOpenExplore }: { onOpenExplore: () => void }) {
   const [results, setResults] = useState<TriageResultsFile>(SAMPLE_TRIAGE_RESULTS);
   const [evaluation, setEvaluation] = useState<MlCoreResultsFile | null>(null);
+  const [genePredictions, setGenePredictions] = useState<GenePredictionsFile>(EMPTY_GENE_PREDICTIONS);
+  const [predictionsLoading, setPredictionsLoading] = useState<boolean>(true);
   const [oracle, setOracle] = useState<OracleId>("K562");
   const [round, setRound] = useState<number>(1);
   const [selectedGene, setSelectedGene] = useState<string>("MYC");
@@ -79,11 +92,13 @@ export default function Triage({ onOpenExplore }: { onOpenExplore: () => void })
 
   useEffect(() => {
     let cancelled = false;
-    void Promise.all([loadTriageResults(), loadMlCoreResults()]).then(
-      ([loadedTriage, loadedEvaluation]) => {
+    void Promise.all([loadTriageResults(), loadMlCoreResults(), loadGenePredictions()]).then(
+      ([loadedTriage, loadedEvaluation, loadedPredictions]) => {
         if (!cancelled) {
           setResults(loadedTriage);
           setEvaluation(loadedEvaluation);
+          setGenePredictions(loadedPredictions);
+          setPredictionsLoading(false);
         }
       },
     );
@@ -215,6 +230,27 @@ export default function Triage({ onOpenExplore }: { onOpenExplore: () => void })
             </button>
           </div>
         </header>
+
+        {/* Stage 1 · Primary Demo: Virtual Cell Simulator */}
+        <VirtualCellSimulator
+          key={oracle}
+          oracle={oracle}
+          predictions={genePredictions.oracles[oracle]}
+          loading={predictionsLoading}
+        />
+
+        {/* Stage 2 · Active-Learning Proof & Evaluation */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+          <div>
+            <p className="text-xs font-semibold tracking-[0.18em] text-teal-300 uppercase">
+              Stage 2 · Active-Learning Proof
+            </p>
+            <p className="text-xs text-zinc-400">
+              10-round learning curve, 20-gene batch triage, hotspots, and EVAL_REPORT metrics
+            </p>
+          </div>
+          <SampleBadge isSample={isSample} />
+        </div>
 
         {/* Honest Sample Fixture Notice */}
         {isSample && (
