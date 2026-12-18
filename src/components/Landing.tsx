@@ -1,6 +1,6 @@
 import {
-  Activity, ArrowRight, BarChart3, Biohazard, BrainCircuit, Database,
-  FlaskConical, HeartPulse, Microscope, ShieldCheck, ShieldPlus, Syringe, Zap,
+  Activity, ArrowRight, BarChart3, BrainCircuit, Compass, Dna,
+  FlaskConical, HeartPulse, Layers, ShieldCheck, Sparkles, Zap,
 } from "lucide-react";
 import CellScene from "./CellScene";
 import type { TimePoint } from "../lib/simulation";
@@ -8,57 +8,113 @@ import type { TimePoint } from "../lib/simulation";
 const HERO_POINT: TimePoint = { hour: 12, activation: 55, cytokines: 38, ros: 23, atp: 84, health: 96 };
 
 const STATS = [
-  { value: "24 h", label: "simulated per experiment" },
-  { value: "121", label: "precomputed time points" },
-  { value: "4", label: "substances to test" },
-  { value: "Hill", label: "dose–response model" },
+  { value: "10", label: "active-learning rounds" },
+  { value: "20", label: "genes selected per round" },
+  { value: "2", label: "swappable oracles (K562 / RPE1)" },
+  { value: "3D", label: "Explore macrophage sandbox" },
 ];
 
 const STEPS = [
-  { icon: Microscope, title: "Open the virtual cell", text: "A living 3D human macrophage — membrane, nucleus, mitochondria and lysosomes, rendered in real time." },
-  { icon: Syringe, title: "Introduce a substance", text: "Vaccine antigen, bacterial toxin, anti-inflammatory drug or oxidative stressor — at any concentration you choose." },
-  { icon: BarChart3, title: "Watch it respond", text: "Activation, cytokines, ROS, ATP and cell health evolve over 24 simulated hours, in the cell and on the graphs." },
+  {
+    icon: Dna,
+    title: "Select a cell oracle",
+    text: "Swap live between K562 and RPE1 CRISPRi perturbation oracles to inspect how active learning behaves across cell states.",
+  },
+  {
+    icon: Layers,
+    title: "Triage 20 genes per round",
+    text: "Review every selected perturbation and why it was chosen, surface uncertainty hotspots, and track the 10-round learning curve.",
+  },
+  {
+    icon: Compass,
+    title: "Inspect shifts & explore",
+    text: "Examine top predicted downstream gene shifts per perturbation, or open the secondary Explore Lab for 3D macrophage dynamics.",
+  },
 ];
 
-const SUBSTANCES = [
-  { icon: Syringe, name: "Vaccine antigen", text: "Trains the macrophage. Activation and cytokines rise while health stays stable — the cell learns.", tag: "Immune training" },
-  { icon: Biohazard, name: "Bacterial toxin (LPS)", text: "Triggers an inflammatory storm. Cytokines and oxidative stress spike, energy and health collapse.", tag: "Inflammation" },
-  { icon: ShieldPlus, name: "Dexamethasone", text: "A corticosteroid that calms the response, pushing activation and cytokines below baseline.", tag: "Anti-inflammatory" },
-  { icon: FlaskConical, name: "Hydrogen peroxide", text: "Oxidative stress in a bottle. ROS climbs, ATP falls, and cumulative damage decides survival.", tag: "Oxidative stress" },
+const MODULES = [
+  {
+    icon: Activity,
+    name: "10-round learning curve",
+    text: "Compares active-learning perturbation triage against Random and Linear baselines across 200 cumulative genes.",
+    tag: "Active learning",
+  },
+  {
+    icon: Sparkles,
+    name: "Uncertainty hotspots",
+    text: "Flags perturbations with high epistemic uncertainty and ensemble spread so biologists can inspect ambiguous biology first.",
+    tag: "Triage priority",
+  },
+  {
+    icon: BarChart3,
+    name: "Top gene shifts",
+    text: "Displays the largest predicted up- and down-regulated downstream target shifts for any selected CRISPRi perturbation.",
+    tag: "Perturbation readout",
+  },
+  {
+    icon: FlaskConical,
+    name: "3D Explore sandbox",
+    text: "Our interactive 3D macrophage stimulus simulator remains available as a secondary Explore page for mechanistic dynamics.",
+    tag: "Secondary Explore",
+  },
 ];
 
 const FEATURES = [
-  { icon: Activity, title: "Mechanistic simulation", text: "Hill dose–response with first-order time dynamics and cumulative oxidative damage — not random animation." },
-  { icon: Zap, title: "Instant, offline-safe", text: "The full 24-hour run is precomputed in the browser. Zero server round-trips, so the lab never waits on Wi-Fi." },
-  { icon: BarChart3, title: "Deep analytics", text: "Dose–response curves, response radar, peak comparisons and a full substance table for every experiment." },
-  { icon: Database, title: "Saved experiments", text: "FastAPI + PostgreSQL backend stores runs so experiments can be compared side by side." },
-  { icon: BrainCircuit, title: "AI-ready architecture", text: "The engine interface accepts real assay data or a CellGemma-style model without changing the lab." },
-  { icon: ShieldCheck, title: "Honest by design", text: "Normalised dose and illustrative parameters, labelled clearly. An education model, never clinical advice." },
+  {
+    icon: Dna,
+    title: "Biologist Triage UI",
+    text: "Built for CRISPRi active-learning workflows: batch tables (20 genes/round), acquisition rationale, hotspots, and gene shifts.",
+  },
+  {
+    icon: Layers,
+    title: "Live K562 / RPE1 oracle swap",
+    text: "Switch cell-line oracles in one click to test cross-context behaviour live on stage.",
+  },
+  {
+    icon: BrainCircuit,
+    title: "Results JSON + sample fixture",
+    text: "Reads structured results JSON directly and clearly labels sample fixture values whenever model outputs are pending.",
+  },
+  {
+    icon: Zap,
+    title: "Offline-safe demo",
+    text: "Runs cleanly in the browser without backend or network dependencies so live demos never stall.",
+  },
+  {
+    icon: Compass,
+    title: "Explore Lab preserved",
+    text: "The 3D human macrophage stimulus lab and analytics views remain accessible as a secondary Explore sandbox.",
+  },
+  {
+    icon: ShieldCheck,
+    title: "Honest by design",
+    text: "Every sample fixture is explicitly badged Sample; educational & research prototype only, never clinical predictions.",
+  },
 ];
 
 export default function Landing({ onLogin, onScience }: { onLogin: () => void; onScience: () => void }) {
   return (
     <div className="bg-[#f7f8f5] text-zinc-900">
-      {/* Hero — minimal, light, healthcare */}
+      {/* Hero — minimal, light, MED-01 flight-simulator framing */}
       <section className="relative overflow-hidden">
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_75%_30%,rgba(20,184,166,0.16),transparent_50%)]" />
         <div className="relative mx-auto grid max-w-7xl items-center gap-8 px-5 pt-16 pb-12 lg:grid-cols-2">
           <div>
             <span className="inline-flex items-center gap-2 rounded-full border border-teal-700/25 bg-teal-50 px-3 py-1 text-xs font-medium text-teal-800">
-              <HeartPulse className="size-3.5" /> Virtual Cell Laboratory · MED-01
+              <HeartPulse className="size-3.5" /> MED-01 · A Flight Simulator for Living Cells
             </span>
             <h1 className="mt-6 font-serif text-6xl leading-[1.02] tracking-tight sm:text-7xl">
-              Test drugs on a cell<br />
-              <span className="text-teal-700 italic">before the lab does.</span>
+              Triage virtual perturbations<br />
+              <span className="text-teal-700 italic">before the bench does.</span>
             </h1>
             <p className="mt-6 max-w-xl text-lg leading-relaxed text-zinc-600">
-              CellScope is a digital human macrophage you can experiment on. Introduce vaccines,
-              drugs and toxins, set the concentration, and watch activity, health and biological
-              processes respond over 24 simulated hours.
+              CellScope is an interactive flight simulator for living cells. Guide 10-round CRISPRi
+              active learning across swappable K562 and RPE1 cell oracles, inspect uncertainty
+              hotspots and top gene shifts, or step into the secondary 3D Explore Lab.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <button onClick={onLogin} className="inline-flex items-center gap-2 rounded-full bg-zinc-900 px-6 py-3 text-sm font-semibold text-white transition hover:bg-zinc-800">
-                Sign in to the lab <ArrowRight className="size-4" />
+                Open Triage UI <ArrowRight className="size-4" />
               </button>
               <button onClick={onScience} className="inline-flex items-center gap-2 rounded-full border border-zinc-300 bg-white px-6 py-3 text-sm font-semibold text-zinc-900 transition hover:border-zinc-400">
                 The science
@@ -76,8 +132,8 @@ export default function Landing({ onLogin, onScience }: { onLogin: () => void; o
           <div className="relative h-[500px] overflow-hidden rounded-[2rem] bg-[#07110f] shadow-[0_40px_90px_-40px_rgba(7,30,25,0.55)]">
             <CellScene point={HERO_POINT} running />
             <div className="absolute right-4 bottom-4 rounded-2xl border border-white/10 bg-black/45 px-4 py-3 text-zinc-100 backdrop-blur">
-              <p className="text-[11px] tracking-wide text-zinc-400 uppercase">Macrophage · vaccine response</p>
-              <p className="mt-1 text-sm"><span className="font-semibold text-teal-300">Health 96%</span> <span className="text-zinc-400">· Activation 55 · ATP 84</span></p>
+              <p className="text-[11px] tracking-wide text-zinc-400 uppercase">Virtual cell · MED-01</p>
+              <p className="mt-1 text-sm"><span className="font-semibold text-teal-300">Triage UI</span> <span className="text-zinc-400">· K562 / RPE1 · 3D Explore</span></p>
             </div>
           </div>
         </div>
@@ -86,7 +142,7 @@ export default function Landing({ onLogin, onScience }: { onLogin: () => void; o
       {/* How it works */}
       <section className="mx-auto max-w-7xl px-5 py-16">
         <p className="text-xs font-semibold tracking-[0.18em] text-teal-700 uppercase">How it works</p>
-        <h2 className="mt-2 max-w-2xl font-serif text-4xl tracking-tight">From substance to verdict in three steps</h2>
+        <h2 className="mt-2 max-w-2xl font-serif text-4xl tracking-tight">From oracle selection to perturbation triage</h2>
         <div className="mt-9 grid gap-4 md:grid-cols-3">
           {STEPS.map((s, i) => (
             <article key={s.title} className="rounded-3xl border border-zinc-200 bg-white p-7">
@@ -101,13 +157,13 @@ export default function Landing({ onLogin, onScience }: { onLogin: () => void; o
         </div>
       </section>
 
-      {/* Substances */}
+      {/* Workspace modules */}
       <section className="border-y border-zinc-200 bg-white">
         <div className="mx-auto max-w-7xl px-5 py-16">
-          <p className="text-xs font-semibold tracking-[0.18em] text-teal-700 uppercase">Experiment library</p>
-          <h2 className="mt-2 max-w-2xl font-serif text-4xl tracking-tight">Four substances, four different stories</h2>
+          <p className="text-xs font-semibold tracking-[0.18em] text-teal-700 uppercase">Flight simulator workspace</p>
+          <h2 className="mt-2 max-w-2xl font-serif text-4xl tracking-tight">Built for CRISPRi active-learning triage</h2>
           <div className="mt-9 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            {SUBSTANCES.map((s) => (
+            {MODULES.map((s) => (
               <article key={s.name} className="rounded-3xl border border-zinc-200 bg-[#fbfcfa] p-7 transition hover:border-teal-600/50">
                 <s.icon className="size-6 text-teal-700" />
                 <h3 className="mt-4 font-semibold">{s.name}</h3>
@@ -122,7 +178,7 @@ export default function Landing({ onLogin, onScience }: { onLogin: () => void; o
       {/* Features */}
       <section className="mx-auto max-w-7xl px-5 py-16">
         <p className="text-xs font-semibold tracking-[0.18em] text-teal-700 uppercase">Platform</p>
-        <h2 className="mt-2 max-w-2xl font-serif text-4xl tracking-tight">A lab, an engine and an analytics suite</h2>
+        <h2 className="mt-2 max-w-2xl font-serif text-4xl tracking-tight">Triage dashboard, oracle switcher and Explore sandbox</h2>
         <div className="mt-9 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {FEATURES.map((f) => (
             <article key={f.title} className="rounded-3xl border border-zinc-200 bg-white p-7">
@@ -134,13 +190,13 @@ export default function Landing({ onLogin, onScience }: { onLogin: () => void; o
         </div>
 
         <div className="mt-14 rounded-[2rem] bg-[#07110f] p-10 text-center text-zinc-100">
-          <h2 className="font-serif text-3xl tracking-tight">Ready to run an experiment?</h2>
+          <h2 className="font-serif text-3xl tracking-tight">Ready to run the cell flight simulator?</h2>
           <p className="mx-auto mt-3 max-w-lg text-sm leading-relaxed text-zinc-400">
-            Sign in with the demo account, pick a substance, set the concentration, and watch the
-            macrophage decide whether it learned — or didn't survive.
+            Sign in with the demo account to open the CRISPRi Biologist Triage UI, swap between
+            K562 and RPE1 oracles, or visit the secondary 3D Explore Lab.
           </p>
           <button onClick={onLogin} className="mt-7 inline-flex items-center gap-2 rounded-full bg-teal-400 px-6 py-3 text-sm font-semibold text-teal-950 transition hover:bg-teal-300">
-            Sign in to the lab <ArrowRight className="size-4" />
+            Sign in to Triage UI <ArrowRight className="size-4" />
           </button>
         </div>
       </section>
@@ -149,7 +205,7 @@ export default function Landing({ onLogin, onScience }: { onLogin: () => void; o
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 text-xs text-zinc-500">
           <span className="font-semibold text-zinc-800">CellScope</span>
           <span>Syntax Surgeons · HackKumbh 2026 · MED-01 The Virtual Cell</span>
-          <span>Educational model — not medical advice.</span>
+          <span>Educational &amp; research-prototyping simulator — not clinical advice.</span>
         </div>
       </footer>
     </div>
