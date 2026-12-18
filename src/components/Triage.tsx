@@ -54,7 +54,7 @@ const CRITERIA_FILTERS: Array<"All" | AcquisitionCriterion> = [
   "Pathway diversity",
 ];
 
-function SampleBadge({ isSample }: { isSample: boolean }) {
+function SampleBadge({ isSample, label }: { isSample: boolean; label?: string }) {
   return (
     <span
       className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tracking-wide uppercase ${
@@ -63,7 +63,7 @@ function SampleBadge({ isSample }: { isSample: boolean }) {
           : "border-teal-300/30 bg-teal-400/10 text-teal-200"
       }`}
     >
-      {isSample ? "Sample fixture" : "Results JSON"}
+      {label ?? (isSample ? "Sample fixture" : "Results JSON")}
     </span>
   );
 }
@@ -314,7 +314,10 @@ export default function Triage({ onOpenExplore }: { onOpenExplore: () => void })
                 Held-out CRISPRi metrics from the exported results JSON
               </p>
             </div>
-            <SampleBadge isSample={isSample} />
+            <SampleBadge
+              isSample={!evaluationRows}
+              label={evaluationRows ? "Results JSON" : "Evaluation pending"}
+            />
           </div>
           {!evaluationRows ? (
             <p className="mt-4 rounded-2xl border border-dashed border-white/15 p-5 text-center text-sm text-zinc-400">
@@ -433,7 +436,11 @@ export default function Triage({ onOpenExplore }: { onOpenExplore: () => void })
             </div>
 
             <div className="mt-4 space-y-2.5">
-              {dataset.hotspots.map((hs) => {
+              {dataset.hotspots.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-white/15 p-5 text-xs leading-relaxed text-zinc-400">
+                  Uncertainty hotspots are not included in this evaluation JSON.
+                </div>
+              ) : dataset.hotspots.map((hs) => {
                 const active = selectedGene === hs.gene;
                 return (
                   <button
@@ -558,7 +565,9 @@ export default function Triage({ onOpenExplore }: { onOpenExplore: () => void })
                         colSpan={6}
                         className="px-3 py-6 text-center text-zinc-500"
                       >
-                        No perturbations match this filter in Round {round}.
+                        {currentBatch.length === 0
+                          ? "Per-round batch gene rows are not included in this evaluation JSON."
+                          : `No perturbations match this filter in Round ${round}.`}
                       </td>
                     </tr>
                   ) : (
