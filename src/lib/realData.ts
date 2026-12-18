@@ -4,6 +4,7 @@
  * working with its existing illustrative values when the network is absent.
  */
 import { SUBSTANCES, type SubstanceId } from "./simulation";
+import { substanceSources } from "./substanceSources";
 
 export type DataSource = "ChEMBL" | "PubChem PUG REST" | "simulation.ts (illustrative)";
 
@@ -240,5 +241,35 @@ export const ILLUSTRATIVE_PARAMETERS: SourcedSubstanceParameters[] = targets.map
       atp: fallback(original.effects.atp, fetchedAt),
     },
     damagePerHour: fallback(original.damagePerHour, fetchedAt),
+  };
+});
+
+/**
+ * Compact, render-ready status for Science or other UI consumers. These
+ * describe the values currently used by simulation.ts, which remain
+ * illustrative until a later reviewed change wires sourced values into it.
+ * `evidence` links to published support without implying that the model's
+ * numeric effects or kinetics were measured directly in those papers.
+ */
+export interface DataProvenanceSummary {
+  id: SubstanceId;
+  name: string;
+  parameterStatus: "sourced" | "illustrative";
+  evidenceStatus: "sourced" | "illustrative";
+  evidence: Array<{ source: string; url: string; claim: string }>;
+}
+
+export const SCIENCE_DATA_PROVENANCE: DataProvenanceSummary[] = SUBSTANCES.map((substance) => {
+  const evidence = substanceSources
+    .filter((entry) => entry.substance.toLowerCase() === substance.name.toLowerCase())
+    .map(({ source, url, claim }) => ({ source, url, claim }));
+  return {
+    id: substance.id,
+    name: substance.name,
+    // The task explicitly leaves simulation.ts untouched, so no simulation
+    // parameter is marked sourced until the model consumes a reviewed value.
+    parameterStatus: "illustrative",
+    evidenceStatus: evidence.some((entry) => entry.url) ? "sourced" : "illustrative",
+    evidence,
   };
 });
