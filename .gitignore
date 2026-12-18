@@ -1,3 +1,6 @@
+Full .gitignore, conflict resolved:
+
+gitignore
 # Logs
 logs
 *.log
@@ -11,7 +14,7 @@ node_modules
 dist
 dist-ssr
 *.local
-data/replogle_2022/
+data/
 
 # Editor directories and files
 .vscode/*
@@ -23,3 +26,5 @@ data/replogle_2022/
 *.njsproj
 *.sln
 *.sw?
+
+

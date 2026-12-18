@@ -1,0 +1,802 @@
+#!/usr/bin/env python3
+"""Leakage-aware CRISPRi perturbation prediction and active-learning evaluation.
+
+Run after scripts/download_data.py and installing scripts/ml_core_requirements.txt:
+    python3 scripts/run_ml_core.py
+
+The source files are already normalized pseudobulk h5ad data. This script
+averages replicate/GEM-group rows into perturbation pseudobulks, selects 2,000
+control-only HVGs, holds out entire perturbation targets, evaluates four
+predictors, then compares uncertainty+diversity acquisition to five uniform
+random active-learning runs. It never fabricates missing metadata or scores.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+import warnings
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import anndata as ad
+import numpy as np
+import pandas as pd
+from scipy import sparse, stats
+from scipy.spatial.distance import cdist
+from sklearn.decomposition import PCA
+from sklearn.exceptions import ConvergenceWarning
+from sklearn.neural_network import MLPRegressor
+from sklearn.preprocessing import StandardScaler
+
+
+ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_DATA_DIR = ROOT / "data" / "replogle_2022"
+DEFAULT_JSON = ROOT / "public" / "ml_core_results.json"
+DEFAULT_REPORT = ROOT / "EVAL_REPORT.md"
+SEED = 42
+N_HVG = 2000
+TEST_FRACTION = 0.2
+N_ENSEMBLE = 3
+N_ACTIVE_ROUNDS = 10
+QUERIES_PER_ROUND = 20
+RANDOM_SEEDS = (11, 22, 33, 44, 55)
+ALPHA = 10.0
+
+FILES = {
+    "K562_essential": "K562_essential_normalized_bulk_01.h5ad",
+    "RPE1_essential": "rpe1_normalized_bulk_01.h5ad",
+}
+
+CONTROL_RE = re.compile(r"non[\s_-]*target|negative[\s_-]*control|safe[\s_-]*target|\bcontrol\b|\bctrl\b|\bntc\b", re.I)
+CONTROL_EXACT = {"nt", "ntc", "non-targeting", "non_targeting", "control", "ctrl", "negative control"}
+TARGET_COLUMNS = (
+    "gene", "target", "target_gene", "perturbation_target", "perturbed_gene",
+    "gene_target", "gene_symbol", "perturbation", "knockdown_gene",
+)
+BATCH_COLUMNS = ("gem_group", "gemgroup", "batch", "batch_id", "replicate", "library", "sample")
+
+
+class DataSchemaError(RuntimeError):
+    pass
+
+
+@dataclass
+class ScreenData:
+    name: str
+    shape: tuple[int, int]
+    genes: list[str]
+    targets: list[str]
+    delta_by_target: dict[str, np.ndarray]
+    replicate_deltas: dict[str, np.ndarray]
+    control_profiles: np.ndarray
+    control_rows: int
+    target_column: str
+    batch_column: str | None
+    observation_columns: list[str]
+
+
+def _to_dense(x: Any) -> np.ndarray:
+    if sparse.issparse(x):
+        return x.toarray().astype(np.float32, copy=False)
+    return np.asarray(x, dtype=np.float32)
+
+
+def is_control(label: str) -> bool:
+    value = str(label).strip()
+    return value.lower() in CONTROL_EXACT or bool(CONTROL_RE.search(value))
+
+
+def infer_target_column(
+    obs: pd.DataFrame, obs_names: pd.Index
+) -> tuple[str, pd.Series]:
+    # Replogle's normalized pseudobulk files encode identity in the row name:
+    # <id>_<TARGETGENE>_<guide>_<ENSGID>. Parse this before inspecting obs,
+    # because the target is not a dedicated obs column in these files.
+    parsed_names = pd.Series(
+        [str(name).split("_")[1] if len(str(name).split("_")) >= 4 else "" for name in obs_names],
+        index=obs.index,
+        dtype="string",
+    )
+    if (parsed_names != "").all():
+        return "obs_names[target_gene]", parsed_names
+
+    candidates = []
+    for column in obs.columns:
+        # Cast before filling so categorical obs columns do not emit pandas' warning.
+        values = obs[column].astype("string").fillna("")
+        unique = values.nunique()
+        if unique < 2:
+            continue
+        priority = TARGET_COLUMNS.index(column.lower()) if column.lower() in TARGET_COLUMNS else len(TARGET_COLUMNS)
+        # Prefer known target fields, then metadata with more distinct labels.
+        candidates.append((priority, -unique, column, values))
+    if not candidates:
+        raise DataSchemaError(
+            "Could not identify target genes in obs_names or obs columns. "
+            f"obs_names head: {list(obs_names[:5])}; obs columns: {list(obs.columns)}"
+        )
+    candidates.sort(key=lambda item: (item[0], item[1]))
+    _, _, column, values = candidates[0]
+    return column, values
+
+
+def infer_control_mask(obs: pd.DataFrame, obs_names: pd.Index) -> tuple[np.ndarray, int, int]:
+    """Use the dataset's core_control flag, with row-name detection as fallback."""
+    flag_count = 0
+    if "core_control" in obs.columns:
+        flag = obs["core_control"]
+        if pd.api.types.is_bool_dtype(flag.dtype):
+            control_mask = flag.fillna(False).to_numpy(dtype=bool)
+        else:
+            control_mask = flag.astype("string").str.strip().str.lower().isin(
+                {"true", "1", "yes", "y"}
+            ).to_numpy(dtype=bool)
+        flag_count = int(control_mask.sum())
+        if flag_count:
+            return control_mask, flag_count, 0
+
+    fallback_mask = pd.Series(obs_names, dtype="string").map(is_control).to_numpy(dtype=bool)
+    return fallback_mask, flag_count, int(fallback_mask.sum())
+
+
+def infer_batch_column(obs: pd.DataFrame, target_column: str) -> str | None:
+    for candidate in BATCH_COLUMNS:
+        for column in obs.columns:
+            if column.lower() == candidate and column != target_column and obs[column].nunique(dropna=True) > 1:
+                return column
+    return None
+
+
+def _key(value: Any) -> str:
+    return "__all__" if pd.isna(value) else str(value)
+
+
+def load_screen(name: str, path: Path) -> ScreenData:
+    if not path.exists():
+        raise FileNotFoundError(f"Missing {path}. Run: python3 scripts/download_data.py")
+    adata = ad.read_h5ad(path)
+    adata.var_names_make_unique()
+    print(f"  schema shape={adata.shape}", flush=True)
+    print(f"  obs_names head={list(adata.obs_names[:5])}", flush=True)
+    print(f"  var_names head={list(adata.var_names[:5])}", flush=True)
+    print(f"  var columns={list(adata.var.columns)}", flush=True)
+    if "gene_name" in adata.var.columns:
+        print(f"  var gene_name head={list(adata.var['gene_name'].head(5))}", flush=True)
+    print(f"  uns keys={list(adata.uns.keys())}", flush=True)
+    matrix = _to_dense(adata.X)
+    obs = adata.obs.copy()
+    target_column, targets_series = infer_target_column(obs, adata.obs_names)
+    batch_column = infer_batch_column(obs, target_column)
+    batch_values = obs[batch_column].map(_key) if batch_column else pd.Series("__all__", index=obs.index)
+    control_mask, flagged_controls, fallback_controls = infer_control_mask(obs, adata.obs_names)
+    print(
+        f"  controls core_control=True={flagged_controls}, obs_names fallback={fallback_controls}",
+        flush=True,
+    )
+    if not control_mask.any():
+        raise DataSchemaError(
+            f"No controls found in {path.name}; core_control=True={flagged_controls}, "
+            f"obs_names fallback={fallback_controls}."
+        )
+
+    control_by_batch: dict[str, np.ndarray] = {}
+    for batch in sorted(set(batch_values[control_mask])):
+        rows = np.flatnonzero(control_mask & (batch_values.to_numpy() == batch))
+        if len(rows):
+            control_by_batch[batch] = matrix[rows].mean(axis=0)
+    if not control_by_batch:
+        raise DataSchemaError(f"Could not pseudobulk control observations in {path.name}.")
+    global_control = np.stack(list(control_by_batch.values())).mean(axis=0)
+
+    targets_array = targets_series.to_numpy(dtype=str)
+    delta_by_target: dict[str, np.ndarray] = {}
+    replicate_deltas: dict[str, np.ndarray] = {}
+    for target in sorted(set(targets_array[~control_mask])):
+        target_rows = np.flatnonzero((targets_array == target) & ~control_mask)
+        per_batch = []
+        for batch in sorted(set(batch_values.iloc[target_rows])):
+            rows = target_rows[batch_values.iloc[target_rows].to_numpy() == batch]
+            if not len(rows):
+                continue
+            perturbation_profile = matrix[rows].mean(axis=0)
+            control_profile = control_by_batch.get(batch, global_control)
+            per_batch.append(perturbation_profile - control_profile)
+        if per_batch:
+            rep = np.stack(per_batch).astype(np.float32, copy=False)
+            delta_by_target[str(target)] = rep.mean(axis=0)
+            replicate_deltas[str(target)] = rep
+    if len(delta_by_target) < 20:
+        raise DataSchemaError(
+            f"Only {len(delta_by_target)} perturbations could be pseudobulked in {path.name}; "
+            "need at least 20 to hold out perturbations safely."
+        )
+
+    if "gene_name" in adata.var.columns:
+        genes = [
+            str(symbol).upper()
+            if pd.notna(symbol) and str(symbol).strip()
+            else str(gene_id).upper()
+            for symbol, gene_id in zip(adata.var["gene_name"], adata.var_names)
+        ]
+    else:
+        genes = [str(gene).upper() for gene in adata.var_names]
+    return ScreenData(
+        name=name,
+        shape=tuple(map(int, adata.shape)),
+        genes=genes,
+        targets=sorted(delta_by_target),
+        delta_by_target=delta_by_target,
+        replicate_deltas=replicate_deltas,
+        # Each row in these files is already a normalized pseudobulk profile.
+        # Keep control pseudobulks individually so control-only variance and
+        # co-expression estimates have replicates even when no batch column exists.
+        control_profiles=matrix[control_mask].astype(np.float32, copy=False),
+        control_rows=int(control_mask.sum()),
+        target_column=target_column,
+        batch_column=batch_column,
+        observation_columns=list(obs.columns),
+    )
+
+
+def benjamini_hochberg(p_values: np.ndarray) -> np.ndarray:
+    p = np.asarray(p_values, dtype=float)
+    out = np.ones_like(p)
+    finite = np.isfinite(p)
+    if not finite.any():
+        return out
+    indices = np.flatnonzero(finite)
+    order = np.argsort(p[finite])
+    sorted_p = p[finite][order]
+    adjusted = sorted_p * len(sorted_p) / np.arange(1, len(sorted_p) + 1)
+    adjusted = np.minimum.accumulate(adjusted[::-1])[::-1]
+    adjusted = np.clip(adjusted, 0, 1)
+    sorted_indices = indices[order]
+    out[sorted_indices] = adjusted
+    return out
+
+
+def true_deg_sets(screen: ScreenData, targets: list[str], hvg_idx: np.ndarray) -> dict[str, np.ndarray]:
+    degs: dict[str, np.ndarray] = {}
+    for target in targets:
+        replicates = screen.replicate_deltas[target][:, hvg_idx]
+        if replicates.shape[0] < 3:
+            degs[target] = np.zeros(len(hvg_idx), dtype=bool)
+            continue
+        with np.errstate(invalid="ignore", divide="ignore"):
+            p_values = stats.ttest_1samp(replicates, 0.0, axis=0, nan_policy="omit").pvalue
+        adjusted = benjamini_hochberg(p_values)
+        degs[target] = adjusted <= 0.05
+    return degs
+
+
+def control_hvgs(control_profiles: np.ndarray, n_genes: int) -> np.ndarray:
+    if control_profiles.shape[0] < 3:
+        raise DataSchemaError(
+            f"Only {control_profiles.shape[0]} control pseudobulks are available; "
+            "at least three are required for control-only HVG/co-expression estimates."
+        )
+    variance = np.nan_to_num(np.var(control_profiles, axis=0, ddof=1), nan=0.0)
+    count = min(N_HVG, n_genes)
+    return np.argsort(variance)[-count:][::-1]
+
+
+def coexpression_prior(screen: ScreenData, hvg_idx: np.ndarray) -> np.ndarray:
+    """Build frozen target-gene embeddings from control-only expression covariance."""
+    control = screen.control_profiles.astype(np.float64)
+    control -= control.mean(axis=0, keepdims=True)
+    hvg_control = control[:, hvg_idx]
+    std_all = np.sqrt(np.mean(control**2, axis=0))
+    std_hvg = np.sqrt(np.mean(hvg_control**2, axis=0))
+    denominator = np.outer(std_all, std_hvg)
+    covariance = control.T @ hvg_control / max(1, control.shape[0] - 1)
+    correlations = np.divide(covariance, denominator, out=np.zeros_like(covariance), where=denominator > 1e-12)
+    correlations = np.nan_to_num(correlations, nan=0.0, posinf=0.0, neginf=0.0)
+
+    n_components = min(64, len(hvg_idx) - 1, correlations.shape[0] - 1)
+    if n_components < 2:
+        raise DataSchemaError("Not enough HVGs to construct co-expression prior features.")
+    hvg_corr_rows = correlations[hvg_idx]
+    pca = PCA(n_components=n_components, svd_solver="randomized", random_state=SEED)
+    return pca.fit(hvg_corr_rows).transform(correlations).astype(np.float32)
+
+
+def ridge_fit(x: np.ndarray, y: np.ndarray, alpha: float = ALPHA) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    x_mean = x.mean(axis=0)
+    y_mean = y.mean(axis=0)
+    xc = x - x_mean
+    yc = y - y_mean
+    gram = xc.T @ xc
+    rhs = xc.T @ yc
+    coef = np.linalg.solve(gram + alpha * np.eye(gram.shape[0], dtype=gram.dtype), rhs)
+    return x_mean, y_mean, coef, np.ones(x.shape[1], dtype=np.float32)
+
+
+def ridge_predict(model, x: np.ndarray) -> np.ndarray:
+    x_mean, y_mean, coef, _ = model
+    return (x - x_mean) @ coef + y_mean
+
+
+def fit_ensemble(x: np.ndarray, y: np.ndarray, seed: int, members: int = N_ENSEMBLE):
+    rng = np.random.default_rng(seed)
+    models = []
+    for member in range(members):
+        indices = rng.integers(0, len(x), size=len(x))
+        scaler = StandardScaler()
+        x_bootstrap = scaler.fit_transform(x[indices])
+        estimator = MLPRegressor(
+            hidden_layer_sizes=(64, 32),
+            activation="relu",
+            solver="adam",
+            alpha=1e-3,
+            batch_size=min(64, len(indices)),
+            learning_rate_init=1e-3,
+            max_iter=60,
+            early_stopping=True,
+            validation_fraction=0.15,
+            n_iter_no_change=7,
+            random_state=seed + member,
+        )
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", ConvergenceWarning)
+            estimator.fit(x_bootstrap, y[indices])
+        models.append((scaler, estimator))
+    return models
+
+
+def ensemble_predict(models, x: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    predictions = np.stack([estimator.predict(scaler.transform(x)) for scaler, estimator in models])
+    return predictions.mean(axis=0), predictions.std(axis=0, ddof=1)
+
+
+def pds_score(predicted: np.ndarray, truth: np.ndarray, targets: list[str], genes: list[str]) -> float | None:
+    if len(targets) < 2:
+        return None
+    # L1 perturbation discrimination rank. Exclude the perturbed gene's own
+    # coordinate to avoid scoring direct target knockdown as a shortcut.
+    distances = cdist(predicted, truth, metric="cityblock")
+    gene_index = {gene: index for index, gene in enumerate(genes)}
+    for row, target in enumerate(targets):
+        index = gene_index.get(target.upper())
+        if index is not None:
+            distances[row] -= np.abs(predicted[row, index] - truth[:, index])
+    diagonal = distances[np.arange(len(targets)), np.arange(len(targets))]
+    ranks = np.empty(len(targets), dtype=float)
+    for i, own_distance in enumerate(diagonal):
+        row = distances[i]
+        less = np.count_nonzero(row < own_distance - 1e-10)
+        tied_others = np.count_nonzero(np.abs(row - own_distance) <= 1e-10) - 1
+        ranks[i] = less + max(0, tied_others) / 2
+    return float(np.mean(1 - ranks / (len(targets) - 1)))
+
+
+def score_predictions(
+    predicted: np.ndarray,
+    truth: np.ndarray,
+    targets: list[str],
+    genes: list[str],
+    degs: dict[str, np.ndarray],
+    uncertainty: np.ndarray | None = None,
+) -> dict[str, Any]:
+    des_scores = []
+    pearsons = []
+    for i, target in enumerate(targets):
+        mask = degs[target]
+        n_de = int(mask.sum())
+        if n_de:
+            # Equal-size signed top-|delta| sets; DES is signed recall of the
+            # reference FDR<=0.05 DEG set, matching the perturbation challenge style.
+            take = min(n_de, predicted.shape[1])
+            selected = np.argpartition(np.abs(predicted[i]), -take)[-take:]
+            correct_sign = np.sign(predicted[i, selected]) == np.sign(truth[i, selected])
+            in_de = mask[selected]
+            des_scores.append(float(np.sum(in_de & correct_sign) / n_de))
+        else:
+            des_scores.append(np.nan)
+
+        # delta_pearson_degs uses only reference-significant genes; the target
+        # gene is omitted when it falls in the selected HVG set.
+        corr_mask = mask.copy()
+        target_idx = {gene: j for j, gene in enumerate(genes)}.get(target.upper())
+        if target_idx is not None:
+            corr_mask[target_idx] = False
+        if corr_mask.sum() >= 2:
+            a, b = predicted[i, corr_mask], truth[i, corr_mask]
+            if np.std(a) > 0 and np.std(b) > 0:
+                pearsons.append(float(stats.pearsonr(a, b).statistic))
+
+    error = np.abs(predicted - truth)
+    rho = None
+    if uncertainty is not None and np.std(uncertainty) > 0 and np.std(error) > 0:
+        value = stats.spearmanr(uncertainty.ravel(), error.ravel()).statistic
+        rho = float(value) if np.isfinite(value) else None
+
+    def finite_mean(values):
+        values = np.asarray(values, dtype=float)
+        values = values[np.isfinite(values)]
+        return float(values.mean()) if len(values) else None
+
+    return {
+        "PDS": pds_score(predicted, truth, targets, genes),
+        "DES": finite_mean(des_scores),
+        "delta_pearson_degs": finite_mean(pearsons),
+        "delta_pearson_degs_n": len(pearsons),
+        "MAE": float(error.mean()),
+        "spearman_rho_uncertainty_vs_error": rho,
+        "scoreable_DEG_targets": int(np.isfinite(des_scores).sum()),
+    }
+
+
+def active_learning(
+    x: np.ndarray,
+    y: np.ndarray,
+    targets: list[str],
+    test_x: np.ndarray,
+    test_y: np.ndarray,
+    test_targets: list[str],
+    genes: list[str],
+    degs: dict[str, np.ndarray],
+    seed: int,
+    acquisition: str,
+) -> dict[str, Any]:
+    rng = np.random.default_rng(seed)
+    n_seed = min(
+        len(x) - N_ACTIVE_ROUNDS * QUERIES_PER_ROUND,
+        max(50, int(round(0.1 * len(x)))),
+    )
+    if n_seed < 5:
+        raise DataSchemaError(
+            f"Only {len(x)} train perturbations; insufficient for 10 rounds x 20 genes plus seed labels."
+        )
+    initial = rng.choice(len(x), size=n_seed, replace=False)
+    labeled = list(map(int, initial))
+    pool = set(range(len(x))) - set(labeled)
+    curve_counts, curve_pds = [], []
+
+    def evaluate_current(round_seed: int) -> tuple[list, np.ndarray]:
+        models = fit_ensemble(x[labeled], y[labeled], round_seed)
+        prediction, uncertainty = ensemble_predict(models, test_x)
+        score = pds_score(prediction, test_y, test_targets, genes)
+        curve_counts.append(len(labeled))
+        curve_pds.append(score)
+        return models, uncertainty
+
+    for round_index in range(N_ACTIVE_ROUNDS + 1):
+        models, _ = evaluate_current(seed + round_index * 1009)
+        if round_index == N_ACTIVE_ROUNDS:
+            break
+        candidates = np.array(sorted(pool), dtype=int)
+        if acquisition == "uniform":
+            selected = rng.choice(candidates, size=min(QUERIES_PER_ROUND, len(candidates)), replace=False)
+        else:
+            candidate_models = models
+            member_predictions = np.stack([
+                estimator.predict(scaler.transform(x[candidates]))
+                for scaler, estimator in candidate_models
+            ])
+            uncertainty = member_predictions.std(axis=0, ddof=1).mean(axis=1)
+            feature_norm = np.linalg.norm(x, axis=1, keepdims=True)
+            normalized = np.divide(x, feature_norm, out=np.zeros_like(x), where=feature_norm > 1e-12)
+            # Maintain each candidate's maximum similarity as the greedy batch
+            # grows. This is equivalent to recomputing against all references
+            # on every pick, but avoids repeated candidate × labeled matrix multiplies.
+            max_similarity = (normalized[candidates] @ normalized[labeled].T).max(axis=1)
+            uncertainty_rank = stats.rankdata(uncertainty, method="average") / len(uncertainty)
+            chosen: list[int] = []
+            for _ in range(min(QUERIES_PER_ROUND, len(candidates))):
+                novelty = 1 - max_similarity
+                novelty_rank = stats.rankdata(novelty, method="average") / len(novelty)
+                acquisition_score = 0.5 * uncertainty_rank + 0.5 * novelty_rank
+                for local_index, selected_index in enumerate(candidates):
+                    if int(selected_index) in chosen:
+                        acquisition_score[local_index] = -np.inf
+                pick = int(candidates[int(np.argmax(acquisition_score))])
+                chosen.append(pick)
+                max_similarity = np.maximum(
+                    max_similarity,
+                    normalized[candidates] @ normalized[[pick]].T[:, 0],
+                )
+            selected = np.asarray(chosen, dtype=int)
+        labeled.extend(map(int, selected))
+        pool.difference_update(map(int, selected))
+
+    x_axis = np.asarray(curve_counts, dtype=float) / len(x)
+    y_axis = np.asarray(curve_pds, dtype=float)
+    auc = (
+        float(np.sum(np.diff(x_axis) * (y_axis[:-1] + y_axis[1:]) / 2))
+        if len(x_axis) > 1
+        else None
+    )
+    return {
+        "seed": seed,
+        "acquisition": acquisition,
+        "labeled_counts": curve_counts,
+        "labeled_fraction": x_axis.tolist(),
+        "PDS_curve": curve_pds,
+        "ALC_AUC": auc,
+        "final_metrics": score_predictions(
+            ensemble_predict(fit_ensemble(x[labeled], y[labeled], seed + 9173), test_x)[0],
+            test_y, test_targets, genes, degs,
+        ),
+    }
+
+
+def evaluate_screen(screen: ScreenData) -> dict[str, Any]:
+    rng = np.random.default_rng(SEED)
+    all_targets = np.array(screen.targets, dtype=object)
+    permutation = rng.permutation(len(all_targets))
+    n_test = max(1, int(round(len(all_targets) * TEST_FRACTION)))
+    test_indices, train_indices = permutation[:n_test], permutation[n_test:]
+    train_targets = all_targets[train_indices].tolist()
+    test_targets = all_targets[test_indices].tolist()
+
+    # HVGs and co-expression priors use control pseudobulk only: no held-out or
+    # unlabeled perturbation expression contributes to feature selection.
+    hvg_idx = control_hvgs(screen.control_profiles, len(screen.genes))
+    selected_genes = [screen.genes[i] for i in hvg_idx]
+    all_deltas = np.stack([screen.delta_by_target[target][hvg_idx] for target in screen.targets])
+    target_to_row = {target: i for i, target in enumerate(screen.targets)}
+    train_y = np.stack([all_deltas[target_to_row[target]] for target in train_targets])
+    test_y = np.stack([all_deltas[target_to_row[target]] for target in test_targets])
+    gene_to_index = {gene: index for index, gene in enumerate(screen.genes)}
+    prior_all = coexpression_prior(screen, hvg_idx)
+    prior_by_gene = {gene: prior_all[index] for index, gene in enumerate(screen.genes)}
+    train_x = np.stack([prior_by_gene.get(target.upper(), np.zeros(prior_all.shape[1])) for target in train_targets])
+    test_x = np.stack([prior_by_gene.get(target.upper(), np.zeros(prior_all.shape[1])) for target in test_targets])
+    degs = true_deg_sets(screen, test_targets, hvg_idx)
+
+    zero = np.zeros_like(test_y)
+    train_mean = train_y.mean(axis=0)
+    perturbation_mean = np.repeat(train_mean[None, :], len(test_y), axis=0)
+    # Linear ridge uses the same frozen prior features as the nonlinear model.
+    linear_model = ridge_fit(train_x, train_y)
+    ridge_linear = ridge_predict(linear_model, test_x)
+
+    ensemble = fit_ensemble(train_x, train_y, SEED)
+    coexp_pred, coexp_uncertainty = ensemble_predict(ensemble, test_x)
+    models = {
+        "Control (zero)": zero,
+        "Perturbation-Mean": perturbation_mean,
+        "Ridge-Linear (control co-expression)": ridge_linear,
+        "Co-expression MLP deep ensemble": coexp_pred,
+    }
+    baseline_scores = {
+        name: score_predictions(
+            prediction,
+            test_y,
+            test_targets,
+            selected_genes,
+            degs,
+            coexp_uncertainty if name == "Co-expression MLP deep ensemble" else None,
+        )
+        for name, prediction in models.items()
+    }
+
+    coexp_pds = baseline_scores["Co-expression MLP deep ensemble"]["PDS"]
+    mean_pds = baseline_scores["Perturbation-Mean"]["PDS"]
+    hard_gate = bool(coexp_pds is not None and mean_pds is not None and coexp_pds > mean_pds)
+    gate_verdict = (
+        "NOT_ASSESSED"
+        if coexp_pds is None or mean_pds is None
+        else "PASS" if hard_gate else "FAIL"
+    )
+
+    active = active_learning(
+        train_x, train_y, train_targets, test_x, test_y, test_targets,
+        selected_genes, degs, seed=SEED, acquisition="uncertainty+diversity",
+    )
+    random_runs = [
+        active_learning(
+            train_x, train_y, train_targets, test_x, test_y, test_targets,
+            selected_genes, degs, seed=random_seed, acquisition="uniform",
+        )
+        for random_seed in RANDOM_SEEDS
+    ]
+    random_auc = [run["ALC_AUC"] for run in random_runs if run["ALC_AUC"] is not None]
+    active["uniform_random_5_seed_summary"] = {
+        "seeds": list(RANDOM_SEEDS),
+        "mean_ALC_AUC": float(np.mean(random_auc)) if random_auc else None,
+        "std_ALC_AUC": float(np.std(random_auc, ddof=1)) if len(random_auc) > 1 else 0.0 if random_auc else None,
+        "mean_final_PDS": float(np.mean([r["final_metrics"]["PDS"] for r in random_runs])),
+        "std_final_PDS": float(np.std([r["final_metrics"]["PDS"] for r in random_runs], ddof=1)),
+        "runs": random_runs,
+    }
+    active["hard_disqualifier_pass"] = hard_gate
+    active["gate_verdict"] = gate_verdict
+    active["gate_note"] = (
+        "Co-expression MLP deep ensemble exceeds Perturbation-Mean PDS on held-out perturbations."
+        if hard_gate
+        else "HARD DISQUALIFIER: predictor did not beat Perturbation-Mean on held-out PDS."
+    )
+
+    return {
+        "status": "evaluated",
+        "source_file": FILES[screen.name],
+        "shape": {"observations": screen.shape[0], "genes": screen.shape[1]},
+        "obs_columns": screen.observation_columns,
+        "target_column": screen.target_column,
+        "batch_column": screen.batch_column,
+        "control_rows": screen.control_rows,
+        "control_pseudobulk_profiles": int(screen.control_profiles.shape[0]),
+        "perturbations": len(screen.targets),
+        "split": {
+            "seed": SEED,
+            "train_perturbations": len(train_targets),
+            "test_perturbations": len(test_targets),
+            "leakage_unit": "target perturbation; no target appears in both splits",
+        },
+        "hvg_count": len(hvg_idx),
+        "hvg_selection": "top control-only pseudobulk variance; held-out perturbations excluded",
+        "prior": "PCA of gene co-expression correlation vectors from control pseudobulks only",
+        "baselines": baseline_scores,
+        "active_learning": active,
+        "hard_disqualifier_pass": hard_gate,
+        "gate_verdict": gate_verdict,
+    }
+
+
+def _fmt(value: Any) -> str:
+    if value is None:
+        return "N/A"
+    if isinstance(value, (float, np.floating)):
+        return f"{value:.4f}"
+    return str(value)
+
+
+def write_report(results: dict[str, Any], path: Path) -> None:
+    lines = [
+        "# MED-01 CRISPRi perturbation prediction evaluation",
+        "",
+        f"Evaluation status: **{results['status']}**",
+        "",
+        "The benchmark uses Replogle et al. (2022) normalized pseudobulk h5ad files. "
+        "Rows are aggregated by perturbation and matching GEM group where present. "
+        "The fixed-seed split holds out entire target genes. Top 2,000 HVGs are selected "
+        "from control pseudobulk profiles only. No target perturbation is shared between "
+        "training and test splits.",
+        "",
+        "## Dataset exploration",
+    ]
+    evaluated_count = 0
+    for name, data in results.get("datasets", {}).items():
+        if data.get("status") != "evaluated":
+            detail = data.get("error", "Evaluation pending; no scores have been measured.")
+            lines.extend([f"### {name}", "", f"Not evaluated: {detail}", ""])
+            continue
+        evaluated_count += 1
+        lines.extend([
+            f"### {name}",
+            "",
+            f"- H5AD shape: {data['shape']['observations']} observations × {data['shape']['genes']} genes",
+            f"- Target metadata: `{data['target_column']}`; batch: `{data['batch_column'] or 'none'}`",
+            f"- Control rows / control pseudobulk profiles: {data['control_rows']} / {data['control_pseudobulk_profiles']}",
+            f"- Perturbations: {data['perturbations']}; split: {data['split']['train_perturbations']} train / {data['split']['test_perturbations']} test",
+            f"- Selected HVGs: {data['hvg_count']} ({data['hvg_selection']})",
+            "",
+            "| Model | PDS ↑ | DES ↑ | delta_pearson_degs ↑ | MAE ↓ | Spearman ρ uncertainty vs error |",
+            "|---|---:|---:|---:|---:|---:|",
+        ])
+        for model, score in data["baselines"].items():
+            lines.append(
+                f"| {model} | {_fmt(score['PDS'])} | {_fmt(score['DES'])} | "
+                f"{_fmt(score['delta_pearson_degs'])} (n={score['delta_pearson_degs_n']}) | "
+                f"{_fmt(score['MAE'])} | {_fmt(score['spearman_rho_uncertainty_vs_error'])} |"
+            )
+        active = data["active_learning"]
+        random = active["uniform_random_5_seed_summary"]
+        lines.extend([
+            "",
+        f"Hard PDS gate (Co-expression MLP deep ensemble > Perturbation-Mean): **{data['gate_verdict']}**",
+            f"Active-learning PDS ALC-AUC: {_fmt(active['ALC_AUC'])}",
+            f"Uniform Random PDS ALC-AUC (5 seeds): {_fmt(random['mean_ALC_AUC'])} ± {_fmt(random['std_ALC_AUC'])}",
+            f"Active-learning final PDS: {_fmt(active['final_metrics']['PDS'])}; Uniform Random final PDS: {_fmt(random['mean_final_PDS'])} ± {_fmt(random['std_final_PDS'])}",
+            "",
+        ])
+    if evaluated_count == 0:
+        lines.extend([
+            "## Metrics",
+            "",
+            "| Model / comparison | PDS | DES | delta_pearson_degs (FDR ≤ 0.05) | MAE | Uncertainty ρ |",
+            "|---|---:|---:|---:|---:|---:|",
+            "| Control (zero) | N/A | N/A | N/A | N/A | N/A |",
+            "| Perturbation-Mean | N/A | N/A | N/A | N/A | N/A |",
+            "| Ridge-Linear | N/A | N/A | N/A | N/A | N/A |",
+            "| Co-expression MLP deep ensemble | N/A | N/A | N/A | N/A | N/A |",
+            "| Uniform Random (5 seeds) | N/A | N/A | N/A | N/A | N/A |",
+            "",
+            "**Hard PDS gate (MLP PDS > Perturbation-Mean PDS): NOT ASSESSED.**",
+            "",
+        ])
+    lines.extend([
+        "## Metric definitions",
+        "",
+        "- **PDS:** held-out perturbation discrimination rank from pairwise L1 distances to true deltas, normalized to [0,1]; the perturbed gene's own coordinate is excluded where measured.",
+        "- **DES:** signed recall of true differential-expression genes, using equal-size top-|predicted delta| sets. Reference DEGs use paired pseudobulk replicate deltas and Benjamini–Hochberg FDR ≤ 0.05.",
+        "- **delta_pearson_degs:** Pearson correlation of predicted and observed delta over reference DEGs at FDR ≤ 0.05, excluding the perturbation target when measured; report the number of scoreable targets.",
+        "- **MAE:** mean absolute error over the selected 2,000 genes.",
+        "- **Uncertainty rho:** Spearman correlation between deep-ensemble standard deviation and absolute error over test perturbation × gene pairs.",
+        "- **ALC-AUC:** trapezoidal area under held-out PDS versus fraction of training perturbations labeled, for 10 rounds of 20 acquisitions.",
+        "",
+        "The acquisition score combines ensemble epistemic uncertainty with cosine-distance novelty in frozen control-only co-expression embeddings (equal 0.5 weights, rank-normalized per round). Uniform Random is averaged over five fixed seeds.",
+        "",
+        "## Data provenance and limits",
+        "",
+        "Inputs are the Figshare normalized bulk files, which are already pseudobulked and gemgroup-normalized by the authors; this pipeline does not reconstruct single-cell pseudobulk from raw single cells. The files contain no raw control cells, so control rows are the non-targeting control pseudobulks.",
+        "",
+        "PDS > Perturbation-Mean is a hard disqualifier for the proposed predictor. A failed gate is reported as a failure; active-learning results do not override it.",
+        "",
+    ])
+    path.write_text("\n".join(lines), encoding="utf-8")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR)
+    parser.add_argument("--json-out", type=Path, default=DEFAULT_JSON)
+    parser.add_argument("--report-out", type=Path, default=DEFAULT_REPORT)
+    args = parser.parse_args()
+    result: dict[str, Any] = {
+        "schema_version": 1,
+        "status": "evaluating",
+        "source": "Replogle et al. 2022 processed Figshare+ dataset, article 20029387",
+        "seed": SEED,
+        "datasets": {
+            name: {
+                "status": "not_evaluated",
+                "source_file": filename,
+                "shape": None,
+                "baselines": None,
+                "active_learning": None,
+                "gate_verdict": "NOT_ASSESSED",
+            }
+            for name, filename in FILES.items()
+        },
+    }
+
+    def save_outputs() -> None:
+        args.json_out.parent.mkdir(parents=True, exist_ok=True)
+        args.json_out.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+        write_report(result, args.report_out)
+
+    # Replace stale reports immediately and checkpoint each completed dataset,
+    # so a later failure cannot leave older scores presented as current.
+    save_outputs()
+    current_dataset: str | None = None
+    try:
+        for name, filename in FILES.items():
+            current_dataset = name
+            print(f"Loading {name}: {filename}", flush=True)
+            result["datasets"][name]["status"] = "loading"
+            save_outputs()
+            screen = load_screen(name, args.data_dir / filename)
+            print(
+                f"  shape={screen.shape}, genes={screen.shape[1]}, targets={len(screen.targets)}, "
+                f"controls={screen.control_rows}, target_col={screen.target_column}, batch_col={screen.batch_column}",
+                flush=True,
+            )
+            result["datasets"][name] = evaluate_screen(screen)
+            save_outputs()
+        result["status"] = "complete"
+    except Exception as exc:
+        result["status"] = "blocked_or_failed"
+        result["error"] = f"{type(exc).__name__}: {exc}"
+        print(result["error"], file=sys.stderr)
+        if current_dataset is not None and result["datasets"][current_dataset].get("status") != "evaluated":
+            result["datasets"][current_dataset] = {
+                "status": "blocked",
+                "source_file": FILES[current_dataset],
+                "error": result["error"],
+                "gate_verdict": "NOT_ASSESSED",
+            }
+
+    save_outputs()
+    print(f"Dashboard JSON: {args.json_out}")
+    print(f"Evaluation report: {args.report_out}")
+    return 0 if result["status"] == "complete" else 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
