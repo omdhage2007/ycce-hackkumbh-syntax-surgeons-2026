@@ -46,6 +46,7 @@ N_ACTIVE_ROUNDS = 10
 QUERIES_PER_ROUND = 20
 RANDOM_SEEDS = (11, 22, 33, 44, 55)
 ALPHA = 10.0
+INPUT_ABS_CLIP = 1.0e6
 RUN_STARTED = time.perf_counter()
 
 
@@ -98,12 +99,53 @@ class ScreenData:
     target_column: str
     batch_column: str | None
     observation_columns: list[str]
+    sanitization: dict[str, int]
+    missing_sentinel_metadata: list[str]
 
 
 def _to_dense(x: Any) -> np.ndarray:
     if sparse.issparse(x):
-        return x.toarray().astype(np.float32, copy=False)
-    return np.asarray(x, dtype=np.float32)
+        return x.toarray()
+    return np.asarray(x)
+
+
+def sanitize_expression_matrix(name: str, raw: np.ndarray) -> tuple[np.ndarray, dict[str, int]]:
+    """Replace missing/non-finite entries and cap extreme finite values before float32 conversion."""
+    raw = np.asarray(raw)
+    if not np.issubdtype(raw.dtype, np.number):
+        raise DataSchemaError(f"{name}: expression matrix has non-numeric dtype {raw.dtype}.")
+    counts = {
+        "nan": int(np.count_nonzero(np.isnan(raw))),
+        "positive_infinity": int(np.count_nonzero(np.isposinf(raw))),
+        "negative_infinity": int(np.count_nonzero(np.isneginf(raw))),
+        "zero": int(np.count_nonzero(raw == 0)),
+        "finite_clipped": int(np.count_nonzero(np.isfinite(raw) & (np.abs(raw) > INPUT_ABS_CLIP))),
+    }
+    # Copy because raw may share memory with AnnData. Zero remains a valid
+    # normalized expression value; no zero-as-missing convention is assumed.
+    matrix = np.array(raw, copy=True)
+    np.nan_to_num(
+        matrix,
+        copy=False,
+        nan=0.0,
+        posinf=INPUT_ABS_CLIP,
+        neginf=-INPUT_ABS_CLIP,
+    )
+    np.clip(matrix, -INPUT_ABS_CLIP, INPUT_ABS_CLIP, out=matrix)
+    matrix = matrix.astype(np.float32, copy=False)
+    assert_finite(f"{name} sanitized expression matrix", matrix)
+    log_progress(
+        f"{name}: sanitized matrix counts nan={counts['nan']}, +inf={counts['positive_infinity']}, "
+        f"-inf={counts['negative_infinity']}, finite clipped={counts['finite_clipped']}, "
+        f"zeros={counts['zero']} (retained as values; no missing sentinel assumed)"
+    )
+    return matrix, counts
+
+
+def assert_finite(label: str, values: np.ndarray) -> None:
+    bad = int(values.size - np.count_nonzero(np.isfinite(values)))
+    if bad:
+        raise DataSchemaError(f"{label} contains {bad} NaN/inf values after sanitization.")
 
 
 def is_control(label: str) -> bool:
@@ -188,8 +230,23 @@ def load_screen(name: str, path: Path) -> ScreenData:
     if "gene_name" in adata.var.columns:
         log_progress(f"{name}: var gene_name head={list(adata.var['gene_name'].head(5))}")
     log_progress(f"{name}: uns keys={list(adata.uns.keys())}")
+    sentinel_keys = [
+        f"uns.{key}" for key in adata.uns.keys()
+        if any(marker in str(key).lower() for marker in ("missing", "sentinel", "zero"))
+    ]
+    sentinel_keys.extend(
+        f"obs.{key}" for key in adata.obs.columns
+        if any(marker in str(key).lower() for marker in ("missing", "sentinel", "zero"))
+    )
+    sentinel_keys.extend(
+        f"var.{key}" for key in adata.var.columns
+        if any(marker in str(key).lower() for marker in ("missing", "sentinel", "zero"))
+    )
+    log_progress(
+        f"{name}: missing/zero sentinel metadata keys={sentinel_keys or 'none declared'}"
+    )
     log_progress(f"{name}: converting expression matrix to dense float32")
-    matrix = _to_dense(adata.X)
+    matrix, sanitization = sanitize_expression_matrix(name, _to_dense(adata.X))
     log_progress(f"{name}: expression matrix ready ({matrix.shape})")
     obs = adata.obs.copy()
     target_column, targets_series = infer_target_column(obs, adata.obs_names)
@@ -232,10 +289,14 @@ def load_screen(name: str, path: Path) -> ScreenData:
                 continue
             perturbation_profile = matrix[rows].mean(axis=0)
             control_profile = control_by_batch.get(batch, global_control)
-            per_batch.append(perturbation_profile - control_profile)
+            delta = perturbation_profile - control_profile
+            assert_finite(f"{name} delta-y for target {target}", delta)
+            per_batch.append(delta)
         if per_batch:
             rep = np.stack(per_batch).astype(np.float32, copy=False)
-            delta_by_target[str(target)] = rep.mean(axis=0)
+            delta_y = rep.mean(axis=0)
+            assert_finite(f"{name} aggregate delta-y for target {target}", delta_y)
+            delta_by_target[str(target)] = delta_y
             replicate_deltas[str(target)] = rep
     if len(delta_by_target) < 20:
         raise DataSchemaError(
@@ -268,6 +329,8 @@ def load_screen(name: str, path: Path) -> ScreenData:
         target_column=target_column,
         batch_column=batch_column,
         observation_columns=list(obs.columns),
+        sanitization=sanitization,
+        missing_sentinel_metadata=sentinel_keys,
     )
 
 
@@ -308,7 +371,9 @@ def control_hvgs(control_profiles: np.ndarray, n_genes: int) -> np.ndarray:
             f"Only {control_profiles.shape[0]} control pseudobulks are available; "
             "at least three are required for control-only HVG/co-expression estimates."
         )
-    variance = np.nan_to_num(np.var(control_profiles, axis=0, ddof=1), nan=0.0)
+    assert_finite("control pseudobulk profiles before variance", control_profiles)
+    variance = np.var(control_profiles.astype(np.float64), axis=0, ddof=1)
+    assert_finite("control pseudobulk variance", variance)
     count = min(N_HVG, n_genes)
     return np.argsort(variance)[-count:][::-1]
 
@@ -316,6 +381,7 @@ def control_hvgs(control_profiles: np.ndarray, n_genes: int) -> np.ndarray:
 def coexpression_prior(screen: ScreenData, hvg_idx: np.ndarray) -> np.ndarray:
     """Build frozen target-gene embeddings from control-only expression covariance."""
     control = screen.control_profiles.astype(np.float64)
+    assert_finite(f"{screen.name} controls before co-expression", control)
     control -= control.mean(axis=0, keepdims=True)
     hvg_control = control[:, hvg_idx]
     std_all = np.sqrt(np.mean(control**2, axis=0))
@@ -324,16 +390,21 @@ def coexpression_prior(screen: ScreenData, hvg_idx: np.ndarray) -> np.ndarray:
     covariance = control.T @ hvg_control / max(1, control.shape[0] - 1)
     correlations = np.divide(covariance, denominator, out=np.zeros_like(covariance), where=denominator > 1e-12)
     correlations = np.nan_to_num(correlations, nan=0.0, posinf=0.0, neginf=0.0)
+    assert_finite(f"{screen.name} co-expression correlations", correlations)
 
     n_components = min(64, len(hvg_idx) - 1, correlations.shape[0] - 1)
     if n_components < 2:
         raise DataSchemaError("Not enough HVGs to construct co-expression prior features.")
     hvg_corr_rows = correlations[hvg_idx]
     pca = PCA(n_components=n_components, svd_solver="randomized", random_state=SEED)
-    return pca.fit(hvg_corr_rows).transform(correlations).astype(np.float32)
+    prior = pca.fit(hvg_corr_rows).transform(correlations).astype(np.float32)
+    assert_finite(f"{screen.name} co-expression prior features", prior)
+    return prior
 
 
 def ridge_fit(x: np.ndarray, y: np.ndarray, alpha: float = ALPHA) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    assert_finite("Ridge features", x)
+    assert_finite("Ridge targets", y)
     x_mean = x.mean(axis=0)
     y_mean = y.mean(axis=0)
     xc = x - x_mean
@@ -356,12 +427,15 @@ def fit_ensemble(
     config: ModelConfig = STANDARD_MODEL,
     label: str = "ensemble",
 ):
+    assert_finite(f"{label} features before MLP", x)
+    assert_finite(f"{label} targets before MLP", y)
     rng = np.random.default_rng(seed)
     models = []
     for member in range(config.ensemble_members):
         indices = rng.integers(0, len(x), size=len(x))
         scaler = StandardScaler()
         x_bootstrap = scaler.fit_transform(x[indices])
+        assert_finite(f"{label} standardized MLP features", x_bootstrap)
         estimator = MLPRegressor(
             hidden_layer_sizes=config.hidden_layer_sizes,
             activation="relu",
@@ -393,7 +467,11 @@ def fit_ensemble(
 
 def ensemble_predict(models, x: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     predictions = np.stack([estimator.predict(scaler.transform(x)) for scaler, estimator in models])
-    return predictions.mean(axis=0), predictions.std(axis=0, ddof=1)
+    mean = predictions.mean(axis=0)
+    uncertainty = predictions.std(axis=0, ddof=1)
+    assert_finite("ensemble predictions", mean)
+    assert_finite("ensemble epistemic uncertainty", uncertainty)
+    return mean, uncertainty
 
 
 def pds_score(predicted: np.ndarray, truth: np.ndarray, targets: list[str], genes: list[str]) -> float | None:
@@ -427,6 +505,10 @@ def score_predictions(
     cached_pds: float | None = None,
     use_cached_pds: bool = False,
 ) -> dict[str, Any]:
+    assert_finite("prediction scores: predicted values", predicted)
+    assert_finite("prediction scores: truth values", truth)
+    if uncertainty is not None:
+        assert_finite("prediction scores: uncertainty", uncertainty)
     des_scores = []
     pearsons = []
     for i, target in enumerate(targets):
@@ -623,10 +705,12 @@ def evaluate_screen(screen: ScreenData, model_config: ModelConfig) -> dict[str, 
     hvg_idx = control_hvgs(screen.control_profiles, len(screen.genes))
     selected_genes = [screen.genes[i] for i in hvg_idx]
     all_deltas = np.stack([screen.delta_by_target[target][hvg_idx] for target in screen.targets])
+    assert_finite(f"{screen.name} selected delta-y", all_deltas)
     target_to_row = {target: i for i, target in enumerate(screen.targets)}
     train_y = np.stack([all_deltas[target_to_row[target]] for target in train_targets])
     test_y = np.stack([all_deltas[target_to_row[target]] for target in test_targets])
-    gene_to_index = {gene: index for index, gene in enumerate(screen.genes)}
+    assert_finite(f"{screen.name} train targets", train_y)
+    assert_finite(f"{screen.name} held-out targets", test_y)
     log_progress(f"{screen.name}: computing control-only co-expression prior")
     prior_started = time.perf_counter()
     prior_all = coexpression_prior(screen, hvg_idx)
@@ -637,6 +721,8 @@ def evaluate_screen(screen: ScreenData, model_config: ModelConfig) -> dict[str, 
     prior_by_gene = {gene: prior_all[index] for index, gene in enumerate(screen.genes)}
     train_x = np.stack([prior_by_gene.get(target.upper(), np.zeros(prior_all.shape[1])) for target in train_targets])
     test_x = np.stack([prior_by_gene.get(target.upper(), np.zeros(prior_all.shape[1])) for target in test_targets])
+    assert_finite(f"{screen.name} train features", train_x)
+    assert_finite(f"{screen.name} held-out features", test_x)
     log_progress(f"{screen.name}: deriving held-out FDR≤0.05 reference DEGs")
     degs = true_deg_sets(screen, test_targets, hvg_idx)
 
@@ -734,6 +820,8 @@ def evaluate_screen(screen: ScreenData, model_config: ModelConfig) -> dict[str, 
         "batch_column": screen.batch_column,
         "control_rows": screen.control_rows,
         "control_pseudobulk_profiles": int(screen.control_profiles.shape[0]),
+        "sanitization": screen.sanitization,
+        "missing_sentinel_metadata": screen.missing_sentinel_metadata,
         "perturbations": len(screen.targets),
         "split": {
             "seed": SEED,
@@ -797,6 +885,8 @@ def write_report(results: dict[str, Any], path: Path) -> None:
             f"- H5AD shape: {data['shape']['observations']} observations × {data['shape']['genes']} genes",
             f"- Target metadata: `{data['target_column']}`; batch: `{data['batch_column'] or 'none'}`",
             f"- Control rows / control pseudobulk profiles: {data['control_rows']} / {data['control_pseudobulk_profiles']}",
+            f"- Matrix sanitization counts: {data.get('sanitization', {})} (NaN→0, infinities/extremes clipped to ±{INPUT_ABS_CLIP:g}; zeros retained)",
+            f"- Missing/zero sentinel metadata keys: {data.get('missing_sentinel_metadata', []) or 'none declared'}",
             f"- Perturbations: {data['perturbations']}; split: {data['split']['train_perturbations']} train / {data['split']['test_perturbations']} test",
             f"- Selected HVGs: {data['hvg_count']} ({data['hvg_selection']})",
             f"- Predictor config: {data.get('predictor_config', {}).get('mode', 'standard')} mode; "
