@@ -63,6 +63,19 @@ python3 scripts/run_ml_core.py
 
 Running `scripts/run_ml_core.py` updates `EVAL_REPORT.md`, `public/ml_core_results.json`, and `public/gene_predictions.json` as each oracle completes.
 
+### 3. Oracle API
+
+The optional FastAPI service exposes the evaluated gene predictions and evaluation summary directly from those two public JSON exports:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r backend/requirements.txt
+uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000
+```
+
+See [backend/README.md](backend/README.md) for endpoint details and CORS configuration.
+
 ---
 
 ## Datasets, Baselines & Measured Status

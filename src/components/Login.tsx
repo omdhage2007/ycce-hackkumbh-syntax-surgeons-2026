@@ -63,12 +63,12 @@ export default function Login({
       </section>
 
       {/* Right: login card */}
-      <section className="flex items-center justify-center bg-[#f7f8f5] px-5 py-12">
+      <section className="flex items-center justify-center bg-[#f7f8f5] px-5 py-8 sm:py-12">
         <motion.div
           initial={{ opacity: 0, y: 18 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.45, ease: "easeOut" }}
-          className="w-full max-w-md rounded-3xl border border-zinc-200 bg-white/80 p-8 shadow-[0_30px_70px_-35px_rgba(20,40,35,0.35)] backdrop-blur"
+          className="w-full max-w-md rounded-3xl border border-zinc-200 bg-white/80 p-6 shadow-[0_30px_70px_-35px_rgba(20,40,35,0.35)] backdrop-blur sm:p-8"
         >
           <span className="grid size-11 place-items-center rounded-2xl bg-teal-700 text-white">
             <FlaskConical className="size-5" />

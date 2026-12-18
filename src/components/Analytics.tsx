@@ -82,7 +82,7 @@ export default function Analytics({
   return (
     <div className="min-h-screen bg-[#07110f] px-4 py-6 text-zinc-100 sm:px-6">
       <div className="mx-auto max-w-7xl">
-        <header className="flex flex-wrap items-end justify-between gap-4">
+        <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-xs font-semibold tracking-[0.18em] text-teal-300 uppercase">Experiment analytics</p>
             <h1 className="mt-1 text-3xl font-semibold tracking-tight">
@@ -90,12 +90,12 @@ export default function Analytics({
             </h1>
             <p className="mt-1 text-sm text-zinc-400">24 simulated hours · 121 time points · mechanistic model, illustrative parameters</p>
           </div>
-          <div className="flex gap-2">
-            <button onClick={onSave} className="inline-flex items-center gap-2 rounded-xl bg-teal-400 px-4 py-2.5 text-sm font-semibold text-teal-950 transition hover:bg-teal-300">
-              <Save className="size-4" /> Save this run
+          <div className="flex flex-wrap gap-2">
+            <button onClick={onSave} aria-label="Save this experiment run" className="inline-flex items-center gap-2 rounded-xl bg-teal-400 px-4 py-2.5 text-sm font-semibold text-teal-950 transition hover:bg-teal-300">
+              <Save className="size-4" /> <span className="hidden sm:inline">Save this run</span><span className="sm:hidden">Save</span>
             </button>
-            <button onClick={onOpenLab} className="rounded-xl border border-white/15 px-4 py-2.5 text-sm font-semibold transition hover:bg-white/10">
-              Back to lab
+            <button onClick={onOpenLab} aria-label="Return to Explore Lab" className="rounded-xl border border-white/15 px-4 py-2.5 text-sm font-semibold transition hover:bg-white/10">
+              <span className="hidden sm:inline">Back to lab</span><span className="sm:hidden">Back</span>
             </button>
           </div>
         </header>
