@@ -54,10 +54,10 @@ export default function Login({
           <CellScene point={HERO_POINT} running />
         </div>
         <div className="absolute bottom-8 left-8 max-w-sm text-zinc-100">
-          <p className="font-serif text-3xl leading-tight">One cell. Every experiment.</p>
+          <p className="font-serif text-3xl leading-tight">MED-01 · Virtual Cell.</p>
           <p className="mt-2 text-sm leading-relaxed text-zinc-400">
-            Sign in to run vaccine, drug and toxin experiments on a digital human macrophage,
-            then read the analytics.
+            Sign in to triage CRISPRi perturbations across K562 and RPE1 oracles,
+            or open the secondary 3D Explore Lab.
           </p>
         </div>
       </section>
@@ -74,7 +74,7 @@ export default function Login({
             <FlaskConical className="size-5" />
           </span>
           <h1 className="mt-5 font-serif text-3xl tracking-tight text-zinc-900">Welcome to CellScope</h1>
-          <p className="mt-1.5 text-sm text-zinc-500">Sign in to open the virtual lab and analytics.</p>
+          <p className="mt-1.5 text-sm text-zinc-500">Sign in to open the Triage UI and Explore Lab.</p>
 
           {notice && (
             <p className="mt-4 flex items-start gap-2 rounded-xl bg-amber-50 px-3.5 py-2.5 text-sm text-amber-800">
@@ -89,7 +89,7 @@ export default function Login({
           )}
           {success && (
             <p className="mt-4 flex items-center gap-2 rounded-xl bg-teal-50 px-3.5 py-2.5 text-sm font-medium text-teal-800">
-              <CheckCircle2 className="size-4" /> Signed in — opening analytics…
+              <CheckCircle2 className="size-4" /> Signed in — opening Triage UI…
             </p>
           )}
 

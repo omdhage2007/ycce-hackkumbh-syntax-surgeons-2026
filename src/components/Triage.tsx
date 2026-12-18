@@ -1,0 +1,770 @@
+import { useEffect, useMemo, useState } from "react";
+import {
+  Activity,
+  AlertTriangle,
+  ArrowDownRight,
+  ArrowUpRight,
+  Dna,
+  FlaskConical,
+  Layers,
+  Search,
+  Sparkles,
+  TrendingUp,
+} from "lucide-react";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Legend,
+  Line,
+  LineChart,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import {
+  getEvaluationSummaryRows,
+  getShiftProfileForGene,
+  loadMlCoreResults,
+  loadTriageResults,
+  SAMPLE_TRIAGE_RESULTS,
+  type AcquisitionCriterion,
+  type OracleId,
+  type MlCoreResultsFile,
+  type TriageResultsFile,
+} from "../lib/triageData";
+
+const glass =
+  "rounded-3xl border border-white/10 bg-white/[0.045] p-5 shadow-[0_24px_60px_-32px_rgba(0,0,0,0.8)] backdrop-blur-xl";
+const tooltipStyle = {
+  background: "#0b1714",
+  border: "1px solid rgba(255,255,255,0.14)",
+  borderRadius: 12,
+  fontSize: 12,
+};
+
+const CRITERIA_FILTERS: Array<"All" | AcquisitionCriterion> = [
+  "All",
+  "Epistatic / BALD",
+  "Ensemble disagreement",
+  "Cluster boundary",
+  "Pathway diversity",
+];
+
+function SampleBadge({ isSample, label }: { isSample: boolean; label?: string }) {
+  return (
+    <span
+      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tracking-wide uppercase ${
+        isSample
+          ? "border-amber-300/30 bg-amber-400/10 text-amber-200"
+          : "border-teal-300/30 bg-teal-400/10 text-teal-200"
+      }`}
+    >
+      {label ?? (isSample ? "Sample fixture" : "Results JSON")}
+    </span>
+  );
+}
+
+export default function Triage({ onOpenExplore }: { onOpenExplore: () => void }) {
+  const [results, setResults] = useState<TriageResultsFile>(SAMPLE_TRIAGE_RESULTS);
+  const [evaluation, setEvaluation] = useState<MlCoreResultsFile | null>(null);
+  const [oracle, setOracle] = useState<OracleId>("K562");
+  const [round, setRound] = useState<number>(1);
+  const [selectedGene, setSelectedGene] = useState<string>("MYC");
+  const [search, setSearch] = useState<string>("");
+  const [criterionFilter, setCriterionFilter] = useState<"All" | AcquisitionCriterion>("All");
+
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.all([loadTriageResults(), loadMlCoreResults()]).then(
+      ([loadedTriage, loadedEvaluation]) => {
+        if (!cancelled) {
+          setResults(loadedTriage);
+          setEvaluation(loadedEvaluation);
+        }
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const dataset = results.oracles[oracle];
+  const isSample = dataset.dataOrigin === "sample";
+  const evaluationRows = useMemo(
+    () => getEvaluationSummaryRows(evaluation, oracle),
+    [evaluation, oracle],
+  );
+
+  const handleOracleChange = (nextOracle: OracleId) => {
+    if (nextOracle === oracle) return;
+    setOracle(nextOracle);
+    setRound(1);
+    setSearch("");
+    setCriterionFilter("All");
+    const nextDataset = results.oracles[nextOracle];
+    const defaultGene =
+      nextDataset.hotspots[0]?.gene ??
+      nextDataset.batches[1]?.[0]?.gene ??
+      Object.keys(nextDataset.perturbationShifts)[0] ??
+      "";
+    setSelectedGene(defaultGene);
+  };
+
+  const currentBatch = useMemo(
+    () => dataset.batches[round] ?? [],
+    [dataset, round],
+  );
+
+  const filteredBatch = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return currentBatch.filter((row) => {
+      const matchesCriterion =
+        criterionFilter === "All" || row.acquisitionCriterion === criterionFilter;
+      const matchesQuery =
+        !q ||
+        row.gene.toLowerCase().includes(q) ||
+        row.pathway.toLowerCase().includes(q) ||
+        row.whySelected.toLowerCase().includes(q);
+      return matchesCriterion && matchesQuery;
+    });
+  }, [currentBatch, criterionFilter, search]);
+
+  const roundMetric = useMemo(
+    () =>
+      dataset.learningCurve.find((p) => p.round === round) ??
+      dataset.learningCurve[dataset.learningCurve.length - 1],
+    [dataset, round],
+  );
+
+  const finalMetric = dataset.learningCurve[dataset.learningCurve.length - 1];
+  const shiftProfile = useMemo(
+    () => getShiftProfileForGene(dataset, selectedGene),
+    [dataset, selectedGene],
+  );
+
+  const profiledGenes = useMemo(
+    () => Object.keys(dataset.perturbationShifts),
+    [dataset],
+  );
+
+  const selectGeneFromHotspot = (gene: string, targetRound: number) => {
+    setRound(targetRound);
+    setSelectedGene(gene);
+  };
+
+  return (
+    <div className="min-h-screen bg-[#07110f] px-4 py-6 text-zinc-100 sm:px-6">
+      <div className="mx-auto max-w-7xl space-y-5">
+        {/* Header + Oracle Swap Control */}
+        <header className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-xs font-semibold tracking-[0.18em] text-teal-300 uppercase">
+                MED-01 · Biologist Triage UI
+              </p>
+              <SampleBadge isSample={isSample} />
+            </div>
+            <h1 className="mt-1 text-3xl font-semibold tracking-tight">
+              CRISPRi Active-Learning Triage{" "}
+              <span className="text-zinc-500">· {oracle} oracle</span>
+            </h1>
+            <p className="mt-1 text-sm text-zinc-400">
+              {dataset.cellLineName} · {dataset.assayContext}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            {/* Live Oracle Swap Control */}
+            <div
+              className="flex items-center gap-1 rounded-2xl border border-white/15 bg-black/30 p-1"
+              role="group"
+              aria-label="Oracle cell line switcher"
+            >
+              <span className="px-2.5 text-xs font-medium text-zinc-400">
+                Oracle:
+              </span>
+              {(["K562", "RPE1"] as const).map((id) => {
+                const active = oracle === id;
+                return (
+                  <button
+                    key={id}
+                    onClick={() => handleOracleChange(id)}
+                    aria-pressed={active}
+                    className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition ${
+                      active
+                        ? "bg-teal-400 text-teal-950"
+                        : "text-zinc-300 hover:bg-white/10"
+                    }`}
+                  >
+                    {id}
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              onClick={onOpenExplore}
+              className="inline-flex items-center gap-2 rounded-xl border border-white/15 px-4 py-2 text-xs font-semibold text-zinc-200 transition hover:bg-white/10"
+            >
+              <FlaskConical className="size-3.5 text-teal-300" />
+              Explore Macrophage Lab
+            </button>
+          </div>
+        </header>
+
+        {/* Honest Sample Fixture Notice */}
+        {isSample && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300/25 bg-amber-400/[0.08] px-4 py-3 text-xs text-amber-100">
+            <div className="flex items-center gap-2.5">
+              <AlertTriangle className="size-4 shrink-0 text-amber-300" />
+              <span>
+                <strong className="font-semibold">Sample fixture mode:</strong>{" "}
+                {dataset.sourceNote} All curves, uncertainties, and gene shifts shown below are{" "}
+                <code className="rounded bg-black/30 px-1.5 py-0.5 text-amber-200">sample</code>{" "}
+                values, not trained model scores.
+              </span>
+            </div>
+            <span className="font-mono text-[11px] text-amber-200/80">
+              schema v{results.schemaVersion}
+            </span>
+          </div>
+        )}
+
+        {/* KPI Row */}
+        <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <article className={glass}>
+            <div className="flex items-center justify-between text-zinc-400">
+              <span className="text-xs font-medium tracking-wide uppercase">
+                Active oracle
+              </span>
+              <Dna className="size-4 text-teal-300" />
+            </div>
+            <p className="mt-2 text-3xl font-semibold tracking-tight">{oracle}</p>
+            <p className="mt-1 text-xs text-zinc-400">
+              Live stage swap between K562 &amp; RPE1
+            </p>
+          </article>
+
+          <article className={glass}>
+            <div className="flex items-center justify-between text-zinc-400">
+              <span className="text-xs font-medium tracking-wide uppercase">
+                Round {round} batch
+              </span>
+              <Layers className="size-4 text-teal-300" />
+            </div>
+            <p className="mt-2 text-3xl font-semibold tracking-tight tabular-nums">
+              {currentBatch.length} genes
+            </p>
+            <p className="mt-1 text-xs text-zinc-400 tabular-nums">
+              {roundMetric.genesEvaluated} / {dataset.roundsTotal * dataset.batchSize} cumulative perturbations
+            </p>
+          </article>
+
+          <article className={glass}>
+            <div className="flex items-center justify-between text-zinc-400">
+              <span className="text-xs font-medium tracking-wide uppercase">
+                Our model (R{round})
+              </span>
+              <TrendingUp className="size-4 text-teal-300" />
+            </div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <p className="text-3xl font-semibold tracking-tight text-teal-300 tabular-nums">
+                {roundMetric.ourModel.toFixed(2)}
+              </p>
+              <span className="text-[11px] font-medium text-amber-200 uppercase">
+                {isSample ? "sample" : "measured"}
+              </span>
+            </div>
+            <p className="mt-1 text-xs text-zinc-400 tabular-nums">
+              vs Random {roundMetric.random.toFixed(2)} · Linear {roundMetric.linear.toFixed(2)}
+            </p>
+          </article>
+
+          <article className={glass}>
+            <div className="flex items-center justify-between text-zinc-400">
+              <span className="text-xs font-medium tracking-wide uppercase">
+                Round 10 ceiling
+              </span>
+              <Sparkles className="size-4 text-sky-300" />
+            </div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <p className="text-3xl font-semibold tracking-tight text-sky-300 tabular-nums">
+                {finalMetric.ourModel.toFixed(2)}
+              </p>
+              <span className="text-[11px] font-medium text-amber-200 uppercase">
+                {isSample ? "sample" : "measured"}
+              </span>
+            </div>
+            <p className="mt-1 text-xs text-zinc-400 tabular-nums">
+              +{(finalMetric.ourModel - finalMetric.linear).toFixed(2)} over Linear at 200 genes
+            </p>
+          </article>
+        </section>
+
+        {/* EVAL_REPORT summary: only populated from evaluated ML-core JSON. */}
+        <section className={glass}>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h2 className="font-semibold">EVAL_REPORT summary · {oracle}</h2>
+              <p className="mt-0.5 text-xs text-zinc-400">
+                Held-out CRISPRi metrics from the exported results JSON
+              </p>
+            </div>
+            <SampleBadge
+              isSample={!evaluationRows}
+              label={evaluationRows ? "Results JSON" : "Evaluation pending"}
+            />
+          </div>
+          {!evaluationRows ? (
+            <p className="mt-4 rounded-2xl border border-dashed border-white/15 p-5 text-center text-sm text-zinc-400">
+              evaluation pending
+            </p>
+          ) : (
+            <div className="mt-4 overflow-x-auto rounded-2xl border border-white/10">
+              <table className="w-full min-w-[620px] text-left text-sm">
+                <thead className="bg-black/20 text-xs uppercase tracking-wide text-zinc-400">
+                  <tr>
+                    <th className="px-3 py-2.5 font-medium">Model</th>
+                    <th className="px-3 py-2.5 font-medium">PDS ↑</th>
+                    <th className="px-3 py-2.5 font-medium">DES ↑</th>
+                    <th className="px-3 py-2.5 font-medium">MAE ↓</th>
+                    <th className="px-3 py-2.5 font-medium">ALC-AUC ↑</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {evaluationRows.map((row) => (
+                    <tr key={row.model} className="border-t border-white/5">
+                      <td className="px-3 py-2.5 font-medium text-zinc-200">{row.model}</td>
+                      {[row.PDS, row.DES, row.MAE, row.ALC_AUC].map((value, index) => (
+                        <td key={`${row.model}-${index}`} className="px-3 py-2.5 font-mono tabular-nums text-zinc-300">
+                          {value === null ? "—" : value.toFixed(4)}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+        {/* 10-Round Learning Curve + Uncertainty Hotspots */}
+        <section className="grid gap-4 xl:grid-cols-[1.5fr_1fr]">
+          <article className={glass}>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h2 className="font-semibold">
+                  10-round active-learning curve ({oracle})
+                </h2>
+                <p className="mt-0.5 text-xs text-zinc-400">
+                  {dataset.metricLabel} · Our model vs. Random vs. Linear (20 genes/round)
+                </p>
+              </div>
+              <SampleBadge isSample={isSample} />
+            </div>
+
+            <div className="mt-4 h-72">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart
+                  data={dataset.learningCurve}
+                  margin={{ top: 8, right: 12, bottom: 4, left: -12 }}
+                >
+                  <CartesianGrid stroke="rgba(255,255,255,0.07)" />
+                  <XAxis
+                    dataKey="round"
+                    tick={{ fill: "#a1a1aa", fontSize: 11 }}
+                    tickFormatter={(v: number) => `R${v}`}
+                  />
+                  <YAxis
+                    domain={[0, 1]}
+                    tick={{ fill: "#a1a1aa", fontSize: 11 }}
+                  />
+                  <Tooltip
+                    contentStyle={tooltipStyle}
+                    labelFormatter={(label) => `Round ${String(label)} (${Number(label) * 20} genes)`}
+                  />
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <ReferenceLine
+                    x={round}
+                    stroke="#2dd4bf"
+                    strokeDasharray="4 4"
+                  />
+                  <Line
+                    type="monotone"
+                    dataKey="ourModel"
+                    name="Our model (Active Learning)"
+                    stroke="#2dd4bf"
+                    strokeWidth={2.75}
+                    dot={{ r: 3 }}
+                  />
+                  <Line
+                    type="monotone"
+                    dataKey="linear"
+                    name="Linear baseline"
+                    stroke="#fbbf24"
+                    strokeWidth={2}
+                    dot={{ r: 2.5 }}
+                  />
+                  <Line
+                    type="monotone"
+                    dataKey="random"
+                    name="Random baseline"
+                    stroke="#94a3b8"
+                    strokeDasharray="5 4"
+                    strokeWidth={2}
+                    dot={{ r: 2 }}
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          </article>
+
+          {/* Uncertainty Hotspots */}
+          <article className={glass}>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h2 className="font-semibold">Uncertainty hotspots</h2>
+                <p className="mt-0.5 text-xs text-zinc-400">
+                  Highest epistemic uncertainty perturbations — click to inspect shifts
+                </p>
+              </div>
+              <SampleBadge isSample={isSample} />
+            </div>
+
+            <div className="mt-4 space-y-2.5">
+              {dataset.hotspots.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-white/15 p-5 text-xs leading-relaxed text-zinc-400">
+                  Uncertainty hotspots are not included in this evaluation JSON.
+                </div>
+              ) : dataset.hotspots.map((hs) => {
+                const active = selectedGene === hs.gene;
+                return (
+                  <button
+                    key={hs.id}
+                    onClick={() => selectGeneFromHotspot(hs.gene, hs.round)}
+                    className={`w-full rounded-2xl border p-3.5 text-left transition ${
+                      active
+                        ? "border-teal-300/60 bg-teal-400/10"
+                        : "border-white/10 bg-black/25 hover:border-white/25"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-sm font-semibold text-white">
+                          {hs.gene}
+                        </span>
+                        <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-zinc-300">
+                          {hs.pathway}
+                        </span>
+                        <span className="text-[11px] text-zinc-500">
+                          R{hs.round}
+                        </span>
+                      </div>
+                      <span className="font-mono text-xs font-semibold text-amber-200 tabular-nums">
+                        u = {hs.uncertainty.toFixed(2)}
+                      </span>
+                    </div>
+                    <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">
+                      {hs.reason}
+                    </p>
+                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-teal-400 to-amber-300"
+                        style={{ width: `${Math.round(hs.uncertainty * 100)}%` }}
+                      />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </article>
+        </section>
+
+        {/* Batch Table (20 genes/round + why selected) + Top Gene Shifts */}
+        <section className="grid gap-4 xl:grid-cols-[1.45fr_1fr]">
+          {/* Batch Table */}
+          <article className={glass}>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="font-semibold">
+                  Batch selection — Round {round} ({currentBatch.length} genes)
+                </h2>
+                <p className="mt-0.5 text-xs text-zinc-400">
+                  20 CRISPRi perturbations selected per round with acquisition rationale
+                </p>
+              </div>
+              <SampleBadge isSample={isSample} />
+            </div>
+
+            {/* Round Switcher (1..10) */}
+            <div className="mt-4 flex flex-wrap items-center gap-1.5">
+              {Array.from({ length: dataset.roundsTotal }, (_, i) => i + 1).map((r) => (
+                <button
+                  key={r}
+                  onClick={() => setRound(r)}
+                  className={`rounded-xl px-2.5 py-1 text-xs font-semibold transition tabular-nums ${
+                    round === r
+                      ? "bg-teal-400 text-teal-950"
+                      : "border border-white/10 bg-white/[0.03] text-zinc-300 hover:bg-white/10"
+                  }`}
+                >
+                  R{r}
+                </button>
+              ))}
+            </div>
+
+            {/* Filter & Search */}
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <div className="relative min-w-[180px] flex-1">
+                <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-zinc-500" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Filter gene, pathway, or reason…"
+                  aria-label="Filter batch genes"
+                  className="w-full rounded-xl border border-white/10 bg-black/30 py-1.5 pr-3 pl-8 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-teal-400/60 focus:outline-none"
+                />
+              </div>
+              <select
+                value={criterionFilter}
+                onChange={(e) =>
+                  setCriterionFilter(e.target.value as "All" | AcquisitionCriterion)
+                }
+                aria-label="Filter by acquisition criterion"
+                className="rounded-xl border border-white/10 bg-[#0b1714] px-3 py-1.5 text-xs text-zinc-200 focus:border-teal-400/60 focus:outline-none"
+              >
+                {CRITERIA_FILTERS.map((c) => (
+                  <option key={c} value={c}>
+                    {c === "All" ? "All criteria" : c}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="mt-4 max-h-[430px] overflow-auto rounded-2xl border border-white/10">
+              <table className="w-full min-w-[640px] text-left text-xs">
+                <thead className="sticky top-0 bg-[#0b1714] text-[11px] tracking-wide text-zinc-400 uppercase">
+                  <tr className="border-b border-white/10">
+                    <th className="px-3 py-2.5 font-medium">#</th>
+                    <th className="px-3 py-2.5 font-medium">Gene</th>
+                    <th className="px-3 py-2.5 font-medium">Pathway</th>
+                    <th className="px-3 py-2.5 font-medium">Why selected</th>
+                    <th className="px-3 py-2.5 font-medium">Uncert.</th>
+                    <th className="px-3 py-2.5 font-medium">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredBatch.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={6}
+                        className="px-3 py-6 text-center text-zinc-500"
+                      >
+                        {currentBatch.length === 0
+                          ? "Per-round batch gene rows are not included in this evaluation JSON."
+                          : `No perturbations match this filter in Round ${round}.`}
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredBatch.map((row) => {
+                      const active = selectedGene === row.gene;
+                      return (
+                        <tr
+                          key={`${round}-${row.gene}`}
+                          onClick={() => setSelectedGene(row.gene)}
+                          className={`cursor-pointer border-b border-white/5 transition last:border-0 ${
+                            active
+                              ? "bg-teal-400/12"
+                              : "hover:bg-white/[0.04]"
+                          }`}
+                        >
+                          <td className="px-3 py-2.5 text-zinc-500 tabular-nums">
+                            {row.rank}
+                          </td>
+                          <td className="px-3 py-2.5 font-mono font-semibold text-teal-200">
+                            {row.gene}
+                          </td>
+                          <td className="px-3 py-2.5 text-zinc-300">
+                            {row.pathway}
+                          </td>
+                          <td className="px-3 py-2.5 leading-relaxed text-zinc-300">
+                            <span className="mr-1.5 inline-block rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-medium text-sky-200">
+                              {row.acquisitionCriterion}
+                            </span>
+                            {row.whySelected}
+                          </td>
+                          <td className="px-3 py-2.5 font-mono text-amber-200 tabular-nums">
+                            {row.uncertainty.toFixed(2)}
+                          </td>
+                          <td className="px-3 py-2.5">
+                            <span className="rounded-full border border-amber-300/25 bg-amber-400/10 px-2 py-0.5 text-[10px] font-medium text-amber-200 uppercase">
+                              {row.status}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </article>
+
+          {/* Top Gene Shifts per Perturbation */}
+          <article className={glass}>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h2 className="font-semibold">Top gene shifts per perturbation</h2>
+                <p className="mt-0.5 text-xs text-zinc-400">
+                  Predicted downstream log2 fold-change under {oracle}
+                </p>
+              </div>
+              <SampleBadge isSample={isSample} />
+            </div>
+
+            {(profiledGenes.length > 0 || currentBatch.length > 0) && <div className="mt-4 flex flex-wrap items-center gap-2">
+              <label
+                htmlFor="perturbation-select"
+                className="text-xs font-medium text-zinc-400"
+              >
+                Perturbation:
+              </label>
+              <select
+                id="perturbation-select"
+                value={selectedGene}
+                onChange={(e) => setSelectedGene(e.target.value)}
+                className="flex-1 rounded-xl border border-white/15 bg-[#0b1714] px-3 py-1.5 font-mono text-xs text-teal-200 focus:border-teal-400/60 focus:outline-none"
+              >
+                <optgroup label="Hotspots with downstream profiles (sample)">
+                  {profiledGenes.map((g) => (
+                    <option key={g} value={g}>
+                      {g} — {dataset.perturbationShifts[g].pathway}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label={`Round ${round} batch`}>
+                  {currentBatch
+                    .filter((b) => !dataset.perturbationShifts[b.gene])
+                    .map((b) => (
+                      <option key={b.gene} value={b.gene}>
+                        {b.gene} — {b.pathway}
+                      </option>
+                    ))}
+                </optgroup>
+              </select>
+            </div>}
+
+            {!shiftProfile ? (
+              <div className="mt-5 rounded-2xl border border-dashed border-white/15 p-5 text-xs leading-relaxed text-zinc-400">
+                Gene-level shift profiles are not included in this evaluation JSON.
+              </div>
+            ) : <>
+            <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-zinc-400">
+              <span className="inline-flex items-center gap-1">
+                <Activity className="size-3.5 text-teal-300" />
+                {shiftProfile.pathway}
+              </span>
+              <span>Round {shiftProfile.round}</span>
+              <span className="font-mono text-amber-200">
+                u = {shiftProfile.uncertainty.toFixed(2)}
+              </span>
+            </div>
+
+            {shiftProfile.topShifts.length === 0 ? (
+              <div className="mt-5 rounded-2xl border border-dashed border-white/15 p-5 text-xs leading-relaxed text-zinc-400">
+                No downstream gene-shift vector is included in the sample fixture for{" "}
+                <strong className="font-mono text-zinc-200">{shiftProfile.perturbation}</strong>{" "}
+                (no scores are invented). Select one of the profiled hotspot perturbations:{" "}
+                <span className="mt-2 flex flex-wrap gap-1.5">
+                  {profiledGenes.map((g) => (
+                    <button
+                      key={g}
+                      onClick={() => setSelectedGene(g)}
+                      className="rounded-lg border border-teal-300/30 bg-teal-400/10 px-2.5 py-1 font-mono text-[11px] font-semibold text-teal-200 hover:bg-teal-400/20"
+                    >
+                      {g}
+                    </button>
+                  ))}
+                </span>
+              </div>
+            ) : (
+              <>
+                <div className="mt-4 h-56">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                      data={shiftProfile.topShifts}
+                      layout="vertical"
+                      margin={{ top: 4, right: 16, bottom: 0, left: 6 }}
+                    >
+                      <CartesianGrid stroke="rgba(255,255,255,0.07)" />
+                      <XAxis
+                        type="number"
+                        domain={[-2.5, 2.5]}
+                        tick={{ fill: "#a1a1aa", fontSize: 11 }}
+                      />
+                      <YAxis
+                        type="category"
+                        dataKey="targetGene"
+                        width={64}
+                        tick={{ fill: "#e4e4e7", fontSize: 11 }}
+                      />
+                      <Tooltip contentStyle={tooltipStyle} />
+                      <ReferenceLine x={0} stroke="rgba(255,255,255,0.25)" />
+                      <Bar dataKey="log2FoldChange" name="log2FC (sample)" radius={[4, 4, 4, 4]}>
+                        {shiftProfile.topShifts.map((entry) => (
+                          <Cell
+                            key={entry.targetGene}
+                            fill={entry.direction === "up" ? "#2dd4bf" : "#fb7185"}
+                          />
+                        ))}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+
+                <ul className="mt-3 space-y-1.5">
+                  {shiftProfile.topShifts.map((item) => (
+                    <li
+                      key={item.targetGene}
+                      className="flex items-center justify-between rounded-xl border border-white/5 bg-black/20 px-3 py-2 text-xs"
+                    >
+                      <span className="flex items-center gap-2 font-mono font-medium text-zinc-100">
+                        {item.direction === "up" ? (
+                          <ArrowUpRight className="size-3.5 text-teal-300" />
+                        ) : (
+                          <ArrowDownRight className="size-3.5 text-rose-300" />
+                        )}
+                        {item.targetGene}
+                      </span>
+                      <span className="flex items-center gap-3 font-mono tabular-nums">
+                        <span
+                          className={
+                            item.direction === "up"
+                              ? "text-teal-300"
+                              : "text-rose-300"
+                          }
+                        >
+                          {item.log2FoldChange > 0 ? "+" : ""}
+                          {item.log2FoldChange.toFixed(2)} log2FC
+                        </span>
+                        <span className="text-zinc-500">
+                          ±{item.uncertainty.toFixed(2)}
+                        </span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            </>}
+          </article>
+        </section>
+      </div>
+    </div>
+  );
+}
