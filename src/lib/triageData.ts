@@ -596,6 +596,20 @@ function normalizeAcquisitionCriterion(value: unknown): AcquisitionCriterion {
 }
 
 function parseBatchRow(item: unknown, fallbackRank: number): BatchGeneSelection | null {
+  if (typeof item === "string") {
+    const gene = item.trim();
+    if (!gene) return null;
+    return {
+      rank: fallbackRank,
+      gene,
+      pathway: "—",
+      whySelected: "Selected by active-learning acquisition policy.",
+      acquisitionCriterion: "Ensemble disagreement",
+      uncertainty: 0,
+      predictedShift: 0,
+      status: "verified",
+    };
+  }
   if (!isRecord(item)) return null;
   const rawGene = item.gene ?? item.target_gene ?? item.targetGene ?? item.perturbation;
   const gene = typeof rawGene === "string" ? rawGene.trim() : "";
@@ -642,12 +656,33 @@ function extractBatches(
   rawDataset: MlCoreDatasetResults,
   active: NonNullable<MlCoreDatasetResults["active_learning"]>,
 ): Record<number, BatchGeneSelection[]> {
+  const activeRecord = active as Record<string, unknown>;
+  const sweepRecord = isRecord(activeRecord.acquisition_sweep)
+    ? activeRecord.acquisition_sweep
+    : null;
+  const selectedConfig =
+    typeof active.selected_configuration === "string"
+      ? active.selected_configuration
+      : "";
+  const sweepEntry =
+    sweepRecord && selectedConfig && isRecord(sweepRecord[selectedConfig])
+      ? sweepRecord[selectedConfig]
+      : null;
+  const firstRun =
+    sweepEntry && Array.isArray(sweepEntry.runs) && isRecord(sweepEntry.runs[0])
+      ? sweepEntry.runs[0]
+      : null;
+
   const rawBatches =
     active.batches ??
     active.round_batches ??
     active.selected_batches ??
     active.round_selections ??
-    rawDataset.batches;
+    activeRecord.selected_targets ??
+    firstRun?.batches ??
+    firstRun?.selected_targets ??
+    rawDataset.batches ??
+    (rawDataset as unknown as Record<string, unknown>).selected_targets;
   const parsed: Record<number, BatchGeneSelection[]> = {};
 
   if (Array.isArray(rawBatches)) {

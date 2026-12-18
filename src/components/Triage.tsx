@@ -680,6 +680,50 @@ export default function Triage({ onOpenExplore }: { onOpenExplore: () => void })
                   fabricated). Inspect the 200 evaluated held-out targets in Stage 1 or Top Gene
                   Shifts.
                 </p>
+
+                <div className="mt-3 max-h-60 overflow-auto rounded-xl border border-white/10">
+                  <table className="w-full text-left text-xs">
+                    <thead className="sticky top-0 bg-[#0b1714] text-[10px] tracking-wide text-zinc-400 uppercase">
+                      <tr className="border-b border-white/10">
+                        <th className="px-3 py-2 font-medium">Round</th>
+                        <th className="px-3 py-2 font-medium">Acquired</th>
+                        <th className="px-3 py-2 font-medium">Labeled total</th>
+                        <th className="px-3 py-2 font-medium">Model PDS</th>
+                        <th className="px-3 py-2 font-medium">Random PDS</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {dataset.learningCurve.slice(1).map((pt, idx) => {
+                        const prev = dataset.learningCurve[idx];
+                        const acq = prev ? Math.max(0, pt.genesEvaluated - prev.genesEvaluated) : 0;
+                        const activeRow = pt.round === round;
+                        return (
+                          <tr
+                            key={`round-summary-${pt.round}`}
+                            onClick={() => setRound(pt.round)}
+                            className={`cursor-pointer border-b border-white/5 transition last:border-0 tabular-nums ${
+                              activeRow ? "bg-teal-400/12" : "hover:bg-white/[0.04]"
+                            }`}
+                          >
+                            <td className="px-3 py-2 font-mono font-semibold text-teal-200">
+                              R{pt.round}
+                            </td>
+                            <td className="px-3 py-2 font-mono text-zinc-200">+{acq}</td>
+                            <td className="px-3 py-2 font-mono text-zinc-300">
+                              {pt.genesEvaluated}
+                            </td>
+                            <td className="px-3 py-2 font-mono text-teal-200">
+                              {pt.ourModel.toFixed(4)}
+                            </td>
+                            <td className="px-3 py-2 font-mono text-zinc-400">
+                              {pt.random.toFixed(4)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             ) : (
               <>
