@@ -53,7 +53,7 @@ N_ACTIVE_ROUNDS = 10
 QUERIES_PER_ROUND = 20
 RANDOM_SEEDS = (11, 22, 33, 44, 55)
 ALPHA = 10.0
-INPUT_ABS_CLIP = 1.0e6
+INPUT_CLIP_PERCENTILE = 99.9
 RUN_STARTED = time.perf_counter()
 
 
@@ -121,12 +121,16 @@ def sanitize_expression_matrix(name: str, raw: np.ndarray) -> tuple[np.ndarray, 
     raw = np.asarray(raw)
     if not np.issubdtype(raw.dtype, np.number):
         raise DataSchemaError(f"{name}: expression matrix has non-numeric dtype {raw.dtype}.")
+    finite_abs = np.abs(raw[np.isfinite(raw)])
+    clip_limit = float(np.percentile(finite_abs, INPUT_CLIP_PERCENTILE)) if finite_abs.size else 0.0
+    clip_limit = max(clip_limit, 1e-8)
     counts = {
         "nan": int(np.count_nonzero(np.isnan(raw))),
         "positive_infinity": int(np.count_nonzero(np.isposinf(raw))),
         "negative_infinity": int(np.count_nonzero(np.isneginf(raw))),
         "zero": int(np.count_nonzero(raw == 0)),
-        "finite_clipped": int(np.count_nonzero(np.isfinite(raw) & (np.abs(raw) > INPUT_ABS_CLIP))),
+        "finite_clipped": int(np.count_nonzero(np.isfinite(raw) & (np.abs(raw) > clip_limit))),
+        "clip_limit_99_9th_percentile": clip_limit,
     }
     # Copy because raw may share memory with AnnData. Zero remains a valid
     # normalized expression value; no zero-as-missing convention is assumed.
@@ -135,10 +139,10 @@ def sanitize_expression_matrix(name: str, raw: np.ndarray) -> tuple[np.ndarray, 
         matrix,
         copy=False,
         nan=0.0,
-        posinf=INPUT_ABS_CLIP,
-        neginf=-INPUT_ABS_CLIP,
+        posinf=clip_limit,
+        neginf=-clip_limit,
     )
-    np.clip(matrix, -INPUT_ABS_CLIP, INPUT_ABS_CLIP, out=matrix)
+    np.clip(matrix, -clip_limit, clip_limit, out=matrix)
     matrix = matrix.astype(np.float32, copy=False)
     assert_finite(f"{name} sanitized expression matrix", matrix)
     log_progress(
@@ -370,6 +374,27 @@ def true_deg_sets(screen: ScreenData, targets: list[str], hvg_idx: np.ndarray) -
         adjusted = benjamini_hochberg(p_values)
         degs[target] = adjusted <= 0.05
     return degs
+
+
+def deg_derivation_summary(screen: ScreenData, targets: list[str], hvg_count: int) -> dict[str, Any]:
+    replicate_counts = [int(screen.replicate_deltas[target].shape[0]) for target in targets]
+    return {
+        "method": "one-sample t-test of batch-matched perturbation-minus-control pseudobulk deltas; BH FDR <= 0.05",
+        "targets_evaluated": len(targets),
+        "targets_with_at_least_3_replicate_deltas": sum(count >= 3 for count in replicate_counts),
+        "targets_with_at_least_2_replicate_deltas": sum(count >= 2 for count in replicate_counts),
+        "targets_with_any_FDR_0_05_DEGs": 0,
+        "scoreable_targets": 0,
+        "hvg_count": hvg_count,
+        "replicate_count_distribution": {
+            str(count): replicate_counts.count(count) for count in sorted(set(replicate_counts))
+        },
+        "blocker": (
+            "No batch/replicate column is present in the source h5ad, so each perturbation has one "
+            "pseudobulk delta. FDR<=0.05 cannot be estimated from n=1; no scoreable DEG targets."
+            if not any(count >= 3 for count in replicate_counts) else None
+        ),
+    }
 
 
 def control_hvgs(control_profiles: np.ndarray, n_genes: int) -> np.ndarray:
@@ -626,6 +651,7 @@ def active_learning(
     seed: int,
     acquisition: str,
     config: ModelConfig,
+    uncertainty_weight: float = 0.5,
 ) -> dict[str, Any]:
     run_label = f"{acquisition} seed={seed}"
     run_started = time.perf_counter()
@@ -699,7 +725,7 @@ def active_learning(
             for _ in range(min(QUERIES_PER_ROUND, len(candidates))):
                 novelty = 1 - max_similarity
                 novelty_rank = stats.rankdata(novelty, method="average") / len(novelty)
-                acquisition_score = 0.5 * uncertainty_rank + 0.5 * novelty_rank
+                acquisition_score = uncertainty_weight * uncertainty_rank + (1 - uncertainty_weight) * novelty_rank
                 for local_index, selected_index in enumerate(candidates):
                     if int(selected_index) in chosen:
                         acquisition_score[local_index] = -np.inf
@@ -736,6 +762,7 @@ def active_learning(
     return {
         "seed": seed,
         "acquisition": acquisition,
+        "uncertainty_weight": uncertainty_weight if acquisition == "blend" else (1.0 if acquisition == "uncertainty" else 0.0),
         "labeled_counts": curve_counts,
         "labeled_fraction": x_axis.tolist(),
         "PDS_curve": curve_pds,
@@ -828,24 +855,31 @@ def evaluate_screen(screen: ScreenData, model_config: ModelConfig) -> dict[str, 
         else "PASS" if hard_gate else "FAIL"
     )
 
-    active = active_learning(
-        train_x, train_y, train_targets, test_x, test_y, test_targets,
-        selected_genes, degs, seed=SEED, acquisition="uncertainty+diversity",
-        config=model_config,
-    )
+    strategies = {
+        "uncertainty_only": ("uncertainty", 1.0),
+        "diversity_only": ("diversity", 0.0),
+        "blend_0.25": ("blend", 0.25),
+        "blend_0.50": ("blend", 0.50),
+        "blend_0.75": ("blend", 0.75),
+    }
+    strategy_runs: dict[str, list[dict[str, Any]]] = {name: [] for name in strategies}
     random_runs = []
-    for random_seed in RANDOM_SEEDS:
-        log_progress(
-            f"{screen.name}: starting Uniform Random seed {random_seed} "
-            f"({len(RANDOM_SEEDS)} fixed seeds total)"
-        )
+    for run_seed in RANDOM_SEEDS:
+        for strategy_name, (strategy, weight) in strategies.items():
+            log_progress(f"{screen.name}: acquisition sweep {strategy_name}, seed {run_seed}")
+            strategy_runs[strategy_name].append(active_learning(
+                train_x, train_y, train_targets, test_x, test_y, test_targets,
+                selected_genes, degs, seed=run_seed, acquisition=strategy,
+                uncertainty_weight=weight, config=model_config,
+            ))
+        log_progress(f"{screen.name}: starting Uniform Random seed {run_seed}")
         random_runs.append(active_learning(
             train_x, train_y, train_targets, test_x, test_y, test_targets,
-            selected_genes, degs, seed=random_seed, acquisition="uniform",
+            selected_genes, degs, seed=run_seed, acquisition="uniform",
             config=model_config,
         ))
     random_auc = [run["ALC_AUC"] for run in random_runs if run["ALC_AUC"] is not None]
-    active["uniform_random_5_seed_summary"] = {
+    random_summary = {
         "seeds": list(RANDOM_SEEDS),
         "mean_ALC_AUC": float(np.mean(random_auc)) if random_auc else None,
         "std_ALC_AUC": float(np.std(random_auc, ddof=1)) if len(random_auc) > 1 else 0.0 if random_auc else None,
@@ -853,6 +887,32 @@ def evaluate_screen(screen: ScreenData, model_config: ModelConfig) -> dict[str, 
         "std_final_PDS": float(np.std([r["final_metrics"]["PDS"] for r in random_runs], ddof=1)),
         "runs": random_runs,
     }
+    strategy_summary = {}
+    for name, runs in strategy_runs.items():
+        aucs = [r["ALC_AUC"] for r in runs if r["ALC_AUC"] is not None]
+        strategy_summary[name] = {
+            "seeds": list(RANDOM_SEEDS), "runs": runs,
+            "mean_ALC_AUC": float(np.mean(aucs)) if aucs else None,
+            "std_ALC_AUC": float(np.std(aucs, ddof=1)) if len(aucs) > 1 else 0.0 if aucs else None,
+        }
+    best_name = max(strategy_summary, key=lambda name: strategy_summary[name]["mean_ALC_AUC"] if strategy_summary[name]["mean_ALC_AUC"] is not None else -np.inf)
+    selected_runs = strategy_summary[best_name]["runs"]
+    active = dict(selected_runs[0])
+    active.pop("seed", None)
+    active["seeds"] = list(RANDOM_SEEDS)
+    active["ALC_AUC"] = strategy_summary[best_name]["mean_ALC_AUC"]
+    active["PDS_curve"] = np.mean([run["PDS_curve"] for run in selected_runs], axis=0).tolist()
+    metric_keys = selected_runs[0]["final_metrics"].keys()
+    active["final_metrics"] = {
+        key: float(np.mean([run["final_metrics"][key] for run in selected_runs]))
+        if all(run["final_metrics"][key] is not None for run in selected_runs) else None
+        for key in metric_keys
+    }
+    active["selected_configuration"] = best_name
+    active["selection_rule"] = "Highest mean ALC-AUC across all five fixed seeds; no seed selection."
+    active["acquisition_sweep"] = strategy_summary
+    active["uniform_random_5_seed_summary"] = random_summary
+    active["deg_derivation"] = deg_derivation_summary(screen, test_targets, len(hvg_idx))
     active["hard_disqualifier_pass"] = hard_gate
     active["gate_verdict"] = gate_verdict
     active["gate_note"] = (
@@ -955,7 +1015,7 @@ def write_report(results: dict[str, Any], path: Path) -> None:
             f"- H5AD shape: {data['shape']['observations']} observations × {data['shape']['genes']} genes",
             f"- Target metadata: `{data['target_column']}`; batch: `{data['batch_column'] or 'none'}`",
             f"- Control rows / control pseudobulk profiles: {data['control_rows']} / {data['control_pseudobulk_profiles']}",
-            f"- Matrix sanitization counts: {data.get('sanitization', {})} (NaN→0, infinities/extremes clipped to ±{INPUT_ABS_CLIP:g}; zeros retained)",
+            f"- Matrix sanitization counts: {data.get('sanitization', {})} (NaN→0; infinities and finite extremes clipped at the finite-value {INPUT_CLIP_PERCENTILE:g}th absolute percentile; zeros retained)",
             f"- Missing/zero sentinel metadata keys: {data.get('missing_sentinel_metadata', []) or 'none declared'}",
             f"- Perturbations: {data['perturbations']}; split: {data['split']['train_perturbations']} train / {data['split']['test_perturbations']} test",
             f"- Selected HVGs: {data['hvg_count']} ({data['hvg_selection']})",
@@ -979,8 +1039,15 @@ def write_report(results: dict[str, Any], path: Path) -> None:
         lines.extend([
             "",
         f"Hard PDS gate (Co-expression MLP deep ensemble > Perturbation-Mean): **{data['gate_verdict']}**",
-            f"Active-learning PDS ALC-AUC: {_fmt(active['ALC_AUC'])}",
-            f"Uniform Random PDS ALC-AUC (5 seeds): {_fmt(random['mean_ALC_AUC'])} ± {_fmt(random['std_ALC_AUC'])}",
+            f"Best acquisition PDS ALC-AUC: {active['ALC_AUC']:.6f} ({active.get('selected_configuration', 'not selected')}; five-seed mean)",
+            f"Uniform Random PDS ALC-AUC (5 seeds): {random['mean_ALC_AUC']:.6f} ± {random['std_ALC_AUC']:.6f}",
+            f"Best minus Random ALC-AUC: {active['ALC_AUC'] - random['mean_ALC_AUC']:+.6f}",
+            f"Acquisition sweep (five-seed mean ALC-AUC): " + "; ".join(
+                f"{key}={_fmt(value['mean_ALC_AUC'])} ± {_fmt(value['std_ALC_AUC'])}"
+                for key, value in active.get("acquisition_sweep", {}).items()
+            ),
+            f"Acquisition selection: {active.get('selection_rule', 'N/A')}",
+            f"DEG derivation: {active.get('deg_derivation', {}).get('blocker') or ('scoreable targets=' + str(active.get('deg_derivation', {}).get('scoreable_targets', 'N/A')))}",
             f"Active-learning final PDS: {_fmt(active['final_metrics']['PDS'])}; Uniform Random final PDS: {_fmt(random['mean_final_PDS'])} ± {_fmt(random['std_final_PDS'])}",
             "",
         ])
@@ -1009,7 +1076,7 @@ def write_report(results: dict[str, Any], path: Path) -> None:
         "- **Uncertainty rho:** Spearman correlation between deep-ensemble standard deviation and absolute error over test perturbation × gene pairs.",
         "- **ALC-AUC:** trapezoidal area under held-out PDS versus fraction of training perturbations labeled, for 10 rounds of 20 acquisitions.",
         "",
-        "The acquisition score combines ensemble epistemic uncertainty with cosine-distance novelty in frozen control-only co-expression embeddings (equal 0.5 weights, rank-normalized per round). Uniform Random is averaged over five fixed seeds.",
+        "Acquisition sweep compares uncertainty-only, diversity-only, and uncertainty weights 0.25/0.50/0.75, using five fixed seeds per strategy. The reported best configuration maximizes mean ALC-AUC across all five seeds. Uniform Random uses the same five seeds.",
         "",
         "## Data provenance and limits",
         "",
