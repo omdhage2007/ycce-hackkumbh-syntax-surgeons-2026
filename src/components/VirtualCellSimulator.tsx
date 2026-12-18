@@ -23,20 +23,30 @@ function uncertaintyTone(prediction: GeneKnockdownPrediction): {
 } {
   const level = prediction.uncertaintyLevel?.toLowerCase();
   const value = prediction.uncertainty;
+  const confSuffix =
+    typeof prediction.modelConfidence === "number"
+      ? ` · conf ${Math.round(prediction.modelConfidence * 100)}%`
+      : "";
   if (level === "high" || (value !== null && value >= 0.6)) {
     return {
-      label: value !== null ? `High uncertainty · ${value.toFixed(3)}` : "High uncertainty",
+      label:
+        (value !== null ? `High uncertainty · ${value.toFixed(3)}` : "High uncertainty") +
+        confSuffix,
       classes: "border-rose-400/35 bg-rose-500/15 text-rose-200",
     };
   }
   if (level === "medium" || level === "moderate" || (value !== null && value >= 0.3)) {
     return {
-      label: value !== null ? `Moderate uncertainty · ${value.toFixed(3)}` : "Moderate uncertainty",
+      label:
+        (value !== null ? `Moderate uncertainty · ${value.toFixed(3)}` : "Moderate uncertainty") +
+        confSuffix,
       classes: "border-amber-300/35 bg-amber-400/15 text-amber-200",
     };
   }
   return {
-    label: value !== null ? `Low uncertainty · ${value.toFixed(3)}` : "Uncertainty N/A",
+    label:
+      (value !== null ? `Low uncertainty · ${value.toFixed(3)}` : "Uncertainty N/A") +
+      confSuffix,
     classes: "border-teal-300/35 bg-teal-400/15 text-teal-200",
   };
 }

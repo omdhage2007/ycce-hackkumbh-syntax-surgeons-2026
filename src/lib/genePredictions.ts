@@ -11,6 +11,7 @@ export interface GeneKnockdownPrediction {
   pathway?: string;
   uncertainty: number | null;
   uncertaintyLevel?: string;
+  modelConfidence?: number | null;
   topUp: PredictedGeneShift[];
   topDown: PredictedGeneShift[];
 }
@@ -63,7 +64,13 @@ function normalizeShifts(
         ? String(item.gene ?? item.targetGene ?? item.target_gene ?? item.symbol).trim()
         : "";
     const rawDelta = toFiniteNumber(
-      item.delta ?? item.log2FoldChange ?? item.log2fc ?? item.shift ?? item.score ?? item.value,
+      item.delta_y ??
+        item.delta ??
+        item.log2FoldChange ??
+        item.log2fc ??
+        item.shift ??
+        item.score ??
+        item.value,
     );
     if (!gene || rawDelta === null) continue;
     const delta =
@@ -85,15 +92,22 @@ function normalizeGeneEntry(
       : "";
   if (!targetGene) return null;
 
-  const uncertainty = toFiniteNumber(raw.uncertainty ?? raw.epistemic_uncertainty ?? raw.std);
+  const modelConfidence = toFiniteNumber(raw.model_confidence ?? raw.modelConfidence);
   const uncertaintyLevel =
     typeof (raw.uncertaintyLevel ?? raw.uncertainty_level) === "string"
       ? String(raw.uncertaintyLevel ?? raw.uncertainty_level)
       : undefined;
   const pathway = typeof raw.pathway === "string" ? raw.pathway : undefined;
 
-  let topUp = normalizeShifts(raw.topUp ?? raw.top_up ?? raw.up ?? raw.upregulated, "up");
-  let topDown = normalizeShifts(raw.topDown ?? raw.top_down ?? raw.down ?? raw.downregulated, "down");
+  const deltaPayload = isRecord(raw.predicted_delta_y) ? raw.predicted_delta_y : null;
+  let topUp = normalizeShifts(
+    raw.topUp ?? raw.top_up ?? raw.up ?? raw.upregulated ?? deltaPayload?.top_up ?? deltaPayload?.topUp,
+    "up",
+  );
+  let topDown = normalizeShifts(
+    raw.topDown ?? raw.top_down ?? raw.down ?? raw.downregulated ?? deltaPayload?.top_down ?? deltaPayload?.topDown,
+    "down",
+  );
 
   // Support combined `shifts` / `topShifts` array if caller didn't pre-split up/down
   if (topUp.length === 0 && topDown.length === 0 && Array.isArray(raw.shifts ?? raw.topShifts)) {
@@ -121,11 +135,24 @@ function normalizeGeneEntry(
 
   if (topUp.length === 0 && topDown.length === 0) return null;
 
+  const directUncertainty = toFiniteNumber(
+    raw.uncertainty ?? raw.epistemic_uncertainty ?? raw.std,
+  );
+  const shiftUncertainties = [...topUp, ...topDown]
+    .map((s) => s.uncertainty)
+    .filter((u): u is number => u !== null);
+  const uncertainty =
+    directUncertainty ??
+    (shiftUncertainties.length > 0
+      ? shiftUncertainties.reduce((sum, u) => sum + u, 0) / shiftUncertainties.length
+      : null);
+
   return {
     targetGene,
     pathway,
     uncertainty,
     uncertaintyLevel,
+    modelConfidence,
     topUp,
     topDown,
   };
@@ -136,7 +163,13 @@ function normalizeOracleBlock(oracle: OracleId, rawBlock: unknown): OracleGenePr
     return { oracle, status: "generating", genes: [] };
   }
   const rawStatus = typeof rawBlock.status === "string" ? rawBlock.status.toLowerCase() : "";
-  if (rawStatus === "generating" || rawStatus === "pending" || rawStatus.startsWith("blocked")) {
+  if (
+    rawStatus === "generating" ||
+    rawStatus === "pending" ||
+    rawStatus === "loading" ||
+    rawStatus === "not_evaluated" ||
+    rawStatus.startsWith("blocked")
+  ) {
     return { oracle, status: "generating", genes: [] };
   }
 
@@ -234,7 +267,7 @@ export async function loadGenePredictions(
   url = predictionsUrl,
 ): Promise<GenePredictionsFile> {
   const controller = new AbortController();
-  const timer = globalThis.setTimeout(() => controller.abort(), 2500);
+  const timer = globalThis.setTimeout(() => controller.abort(), 8000);
   try {
     const res = await fetch(url, {
       signal: controller.signal,

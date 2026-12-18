@@ -296,7 +296,7 @@ export default function Triage({ onOpenExplore }: { onOpenExplore: () => void })
               {currentBatch.length} genes
             </p>
             <p className="mt-1 text-xs text-zinc-400 tabular-nums">
-              {roundMetric.genesEvaluated} / {dataset.roundsTotal * dataset.batchSize} cumulative perturbations
+              {roundMetric.genesEvaluated} / {finalMetric.genesEvaluated} labeled perturbations
             </p>
           </article>
 
@@ -309,34 +309,44 @@ export default function Triage({ onOpenExplore }: { onOpenExplore: () => void })
             </div>
             <div className="mt-2 flex items-baseline gap-2">
               <p className="text-3xl font-semibold tracking-tight text-teal-300 tabular-nums">
-                {roundMetric.ourModel.toFixed(2)}
+                {roundMetric.ourModel.toFixed(isSample ? 2 : 4)}
               </p>
-              <span className="text-[11px] font-medium text-amber-200 uppercase">
+              <span
+                className={`text-[11px] font-medium uppercase ${
+                  isSample ? "text-amber-200" : "text-teal-200"
+                }`}
+              >
                 {isSample ? "sample" : "measured"}
               </span>
             </div>
             <p className="mt-1 text-xs text-zinc-400 tabular-nums">
-              vs Random {roundMetric.random.toFixed(2)} · Linear {roundMetric.linear.toFixed(2)}
+              vs Random {roundMetric.random.toFixed(isSample ? 2 : 4)} · Linear{" "}
+              {roundMetric.linear.toFixed(isSample ? 2 : 4)}
             </p>
           </article>
 
           <article className={glass}>
             <div className="flex items-center justify-between text-zinc-400">
               <span className="text-xs font-medium tracking-wide uppercase">
-                Round 10 ceiling
+                Round {dataset.roundsTotal} ceiling
               </span>
               <Sparkles className="size-4 text-sky-300" />
             </div>
             <div className="mt-2 flex items-baseline gap-2">
               <p className="text-3xl font-semibold tracking-tight text-sky-300 tabular-nums">
-                {finalMetric.ourModel.toFixed(2)}
+                {finalMetric.ourModel.toFixed(isSample ? 2 : 4)}
               </p>
-              <span className="text-[11px] font-medium text-amber-200 uppercase">
+              <span
+                className={`text-[11px] font-medium uppercase ${
+                  isSample ? "text-amber-200" : "text-teal-200"
+                }`}
+              >
                 {isSample ? "sample" : "measured"}
               </span>
             </div>
             <p className="mt-1 text-xs text-zinc-400 tabular-nums">
-              +{(finalMetric.ourModel - finalMetric.linear).toFixed(2)} over Linear at 200 genes
+              {finalMetric.ourModel >= finalMetric.linear ? "+" : ""}
+              {(finalMetric.ourModel - finalMetric.linear).toFixed(isSample ? 2 : 4)} vs Ridge-Linear
             </p>
           </article>
         </section>
@@ -416,7 +426,7 @@ export default function Triage({ onOpenExplore }: { onOpenExplore: () => void })
                     tickFormatter={(v: number) => `R${v}`}
                   />
                   <YAxis
-                    domain={[0, 1]}
+                    domain={isSample ? [0, 1] : ["auto", "auto"]}
                     tick={{ fill: "#a1a1aa", fontSize: 11 }}
                   />
                   <Tooltip
