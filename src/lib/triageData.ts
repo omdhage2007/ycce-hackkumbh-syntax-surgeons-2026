@@ -88,12 +88,26 @@ export interface MlCoreBaselineMetrics {
   spearman_rho_uncertainty_vs_error?: number | null;
 }
 
+export interface MlCoreSweepStrategy {
+  seeds?: number[];
+  mean_ALC_AUC?: number | null;
+  std_ALC_AUC?: number | null;
+  runs?: Array<{ PDS_curve?: number[]; final_metrics?: MlCoreBaselineMetrics }>;
+}
+
 export interface MlCoreDatasetResults {
   status: string;
   shape?: { observations?: number; genes?: number };
   perturbations?: number;
   hvg_count?: number;
-  split?: { train_perturbations?: number; test_perturbations?: number; seed?: number };
+  hvg_selection?: string;
+  prior?: string;
+  split?: {
+    train_perturbations?: number;
+    test_perturbations?: number;
+    seed?: number;
+    leakage_unit?: string;
+  };
   baselines?: Record<string, MlCoreBaselineMetrics>;
   gene_predictions?: unknown[];
   batches?: unknown;
@@ -111,8 +125,15 @@ export interface MlCoreDatasetResults {
     round_batches?: unknown;
     selected_batches?: unknown;
     round_selections?: unknown;
-    deg_derivation?: { blocker?: string | null; scoreable_targets?: number | null };
+    acquisition_sweep?: Record<string, MlCoreSweepStrategy>;
+    deg_derivation?: {
+      method?: string | null;
+      targets_evaluated?: number | null;
+      blocker?: string | null;
+      scoreable_targets?: number | null;
+    };
     uniform_random_5_seed_summary?: {
+      seeds?: number[];
       mean_ALC_AUC?: number | null;
       std_ALC_AUC?: number | null;
       mean_final_PDS?: number | null;
@@ -141,6 +162,47 @@ export interface EvaluationSummaryRow {
   DES: number | null;
   MAE: number | null;
   ALC_AUC: number | null;
+}
+
+export interface AblationStrategyRow {
+  strategy: string;
+  meanAlcAuc: number | null;
+  stdAlcAuc: number | null;
+  marginVsRandom: number | null;
+  seeds: number[];
+  isSelected: boolean;
+  isRandomBaseline?: boolean;
+}
+
+export interface OracleJudgeEvidence {
+  oracle: OracleId;
+  evaluated: boolean;
+  mlpPds: number | null;
+  meanPds: number | null;
+  hardPass: boolean;
+  gateVerdict: string;
+  spearmanRho: number | null;
+  alcAuc: number | null;
+  randomAlcMean: number | null;
+  randomAlcStd: number | null;
+  alcMargin: number | null;
+  selectedConfig: string | null;
+  selectionRule: string | null;
+  splitSeed: number | null;
+  activeSeeds: number[];
+  trainPerturbations: number | null;
+  testPerturbations: number | null;
+  leakageUnit: string | null;
+  hvgCount: number | null;
+  hvgSelection: string | null;
+  prior: string | null;
+  des: number | null;
+  deltaPearsonDegs: number | null;
+  deltaPearsonDegsN: number | null;
+  degMethod: string | null;
+  degBlocker: string | null;
+  targetsEvaluated: number | null;
+  ablations: AblationStrategyRow[];
 }
 
 const K562_GENE_POOL: Array<[string, string]> = [
@@ -966,6 +1028,150 @@ export function getEvaluationSummaryRows(
   }));
 }
 
+function buildOracleJudgeEvidence(
+  results: MlCoreResultsFile | null,
+  oracle: OracleId,
+): OracleJudgeEvidence {
+  const datasetKey = oracle === "K562" ? "K562_essential" : "RPE1_essential";
+  const ds = results?.datasets?.[datasetKey];
+  const active = ds?.active_learning;
+  const baselines = ds?.baselines;
+  const evaluated = Boolean(ds && ds.status === "evaluated" && baselines && active);
+  if (!evaluated || !ds || !baselines || !active) {
+    return {
+      oracle,
+      evaluated: false,
+      mlpPds: null,
+      meanPds: null,
+      hardPass: false,
+      gateVerdict: "PENDING",
+      spearmanRho: null,
+      alcAuc: null,
+      randomAlcMean: null,
+      randomAlcStd: null,
+      alcMargin: null,
+      selectedConfig: null,
+      selectionRule: null,
+      splitSeed: null,
+      activeSeeds: [],
+      trainPerturbations: null,
+      testPerturbations: null,
+      leakageUnit: null,
+      hvgCount: null,
+      hvgSelection: null,
+      prior: null,
+      des: null,
+      deltaPearsonDegs: null,
+      deltaPearsonDegsN: null,
+      degMethod: null,
+      degBlocker: null,
+      targetsEvaluated: null,
+      ablations: [],
+    };
+  }
+
+  const mlp = baselines["Co-expression MLP deep ensemble"];
+  const pertMean = baselines["Perturbation-Mean"];
+  const alcAuc = asMetric(active.ALC_AUC);
+  const rand = active.uniform_random_5_seed_summary;
+  const randomAlcMean = asMetric(rand?.mean_ALC_AUC);
+  const randomAlcStd = asMetric(rand?.std_ALC_AUC);
+  const alcMargin =
+    alcAuc !== null && randomAlcMean !== null ? alcAuc - randomAlcMean : null;
+
+  const sweep = active.acquisition_sweep ?? {};
+  const ablations: AblationStrategyRow[] = Object.entries(sweep).map(
+    ([strategy, item]) => {
+      const mean = asMetric(item?.mean_ALC_AUC);
+      const std = asMetric(item?.std_ALC_AUC);
+      return {
+        strategy,
+        meanAlcAuc: mean,
+        stdAlcAuc: std,
+        marginVsRandom:
+          mean !== null && randomAlcMean !== null ? mean - randomAlcMean : null,
+        seeds: Array.isArray(item?.seeds) ? item.seeds.filter(isFiniteNumber) : [],
+        isSelected: strategy === active.selected_configuration,
+      };
+    },
+  );
+  if (randomAlcMean !== null) {
+    ablations.push({
+      strategy: "Uniform Random (5 seeds)",
+      meanAlcAuc: randomAlcMean,
+      stdAlcAuc: randomAlcStd,
+      marginVsRandom: 0,
+      seeds: Array.isArray(rand?.seeds) ? rand.seeds.filter(isFiniteNumber) : [],
+      isSelected: false,
+      isRandomBaseline: true,
+    });
+  }
+
+  const hardPass = active.hard_disqualifier_pass === true;
+  const gateVerdict =
+    typeof active.gate_verdict === "string" && active.gate_verdict.trim()
+      ? active.gate_verdict.trim()
+      : hardPass
+        ? "PASS"
+        : active.hard_disqualifier_pass === false
+          ? "FAIL"
+          : "NOT_ASSESSED";
+
+  return {
+    oracle,
+    evaluated: true,
+    mlpPds: asMetric(mlp?.PDS),
+    meanPds: asMetric(pertMean?.PDS),
+    hardPass,
+    gateVerdict,
+    spearmanRho: asMetric(mlp?.spearman_rho_uncertainty_vs_error),
+    alcAuc,
+    randomAlcMean,
+    randomAlcStd,
+    alcMargin,
+    selectedConfig:
+      typeof active.selected_configuration === "string"
+        ? active.selected_configuration
+        : typeof active.acquisition === "string"
+          ? active.acquisition
+          : null,
+    selectionRule:
+      typeof active.selection_rule === "string" ? active.selection_rule : null,
+    splitSeed: asMetric(ds.split?.seed ?? results?.seed),
+    activeSeeds: Array.isArray(rand?.seeds) ? rand.seeds.filter(isFiniteNumber) : [],
+    trainPerturbations: asMetric(ds.split?.train_perturbations),
+    testPerturbations: asMetric(ds.split?.test_perturbations),
+    leakageUnit:
+      typeof ds.split?.leakage_unit === "string" ? ds.split.leakage_unit : null,
+    hvgCount: asMetric(ds.hvg_count),
+    hvgSelection: typeof ds.hvg_selection === "string" ? ds.hvg_selection : null,
+    prior: typeof ds.prior === "string" ? ds.prior : null,
+    des: asMetric(mlp?.DES),
+    deltaPearsonDegs: asMetric(mlp?.delta_pearson_degs),
+    deltaPearsonDegsN: asMetric(mlp?.delta_pearson_degs_n),
+    degMethod:
+      typeof active.deg_derivation?.method === "string"
+        ? active.deg_derivation.method
+        : null,
+    degBlocker:
+      typeof active.deg_derivation?.blocker === "string"
+        ? active.deg_derivation.blocker
+        : null,
+    targetsEvaluated: asMetric(active.deg_derivation?.targets_evaluated),
+    ablations,
+  };
+}
+
+/** Extract Uncertainty, Rigor, ALC-AUC, and Ablation evidence for both K562 and RPE1. */
+export function getJudgeEvidence(
+  results: MlCoreResultsFile | null,
+): Record<OracleId, OracleJudgeEvidence> {
+  return {
+    K562: buildOracleJudgeEvidence(results, "K562"),
+    RPE1: buildOracleJudgeEvidence(results, "RPE1"),
+  };
+}
+
 const envUrl = (import.meta as { env?: Record<string, unknown> }).env
   ?.VITE_TRIAGE_RESULTS_URL;
 const resultsUrl =
@@ -1066,11 +1272,18 @@ export function generateEvalReportMarkdown(results: MlCoreResultsFile | null): s
       isFiniteNumber(ds.split.test_perturbations)
     ) {
       lines.push(
-        `- Split: ${ds.split.train_perturbations} train / ${ds.split.test_perturbations} test targets`,
+        `- Split: ${ds.split.train_perturbations} train / ${ds.split.test_perturbations} test targets${
+          isFiniteNumber(ds.split.seed) ? ` (seed=${ds.split.seed})` : ""
+        }${ds.split.leakage_unit ? ` · leakage_unit: ${ds.split.leakage_unit}` : ""}`,
       );
     }
     if (isFiniteNumber(ds.hvg_count)) {
-      lines.push(`- Selected HVGs: ${ds.hvg_count}`);
+      lines.push(
+        `- Selected HVGs: ${ds.hvg_count}${ds.hvg_selection ? ` (${ds.hvg_selection})` : ""}`,
+      );
+    }
+    if (ds.prior) {
+      lines.push(`- Co-expression prior: ${ds.prior}`);
     }
     lines.push("");
 
@@ -1099,13 +1312,20 @@ export function generateEvalReportMarkdown(results: MlCoreResultsFile | null): s
             ? "FAIL"
             : "NOT_ASSESSED");
       lines.push(`- Hard PDS gate: **${verdict}**${active.gate_note ? ` — ${active.gate_note}` : ""}`);
-      lines.push(
-        `- Best acquisition (${active.selected_configuration ?? active.acquisition ?? "unknown"}): ALC-AUC = ${fmtMetric(active.ALC_AUC, 6)}`,
-      );
       const rand = active.uniform_random_5_seed_summary;
+      const randMean = asMetric(rand?.mean_ALC_AUC);
+      const bestAlc = asMetric(active.ALC_AUC);
+      const marginStr =
+        bestAlc !== null && randMean !== null
+          ? ` (margin ${(bestAlc - randMean >= 0 ? "+" : "")}${(bestAlc - randMean).toFixed(6)})`
+          : "";
+      lines.push(
+        `- Best acquisition (${active.selected_configuration ?? active.acquisition ?? "unknown"}): ALC-AUC = ${fmtMetric(active.ALC_AUC, 6)}${marginStr}`,
+      );
       if (rand) {
+        const seedList = Array.isArray(rand.seeds) && rand.seeds.length ? ` [seeds: ${rand.seeds.join(", ")}]` : "";
         lines.push(
-          `- Uniform Random (5 seeds): ALC-AUC = ${fmtMetric(rand.mean_ALC_AUC, 6)} ± ${fmtMetric(rand.std_ALC_AUC, 6)} · final PDS = ${fmtMetric(rand.mean_final_PDS, 4)} ± ${fmtMetric(rand.std_final_PDS, 4)}`,
+          `- Uniform Random (5 seeds${seedList}): ALC-AUC = ${fmtMetric(rand.mean_ALC_AUC, 6)} ± ${fmtMetric(rand.std_ALC_AUC, 6)} · final PDS = ${fmtMetric(rand.mean_final_PDS, 4)} ± ${fmtMetric(rand.std_final_PDS, 4)}`,
         );
       }
       if (active.final_metrics && isFiniteNumber(active.final_metrics.PDS)) {
@@ -1114,6 +1334,26 @@ export function generateEvalReportMarkdown(results: MlCoreResultsFile | null): s
       if (active.selection_rule) lines.push(`- Selection rule: ${active.selection_rule}`);
       if (active.deg_derivation?.blocker) {
         lines.push(`- DEG derivation note: ${active.deg_derivation.blocker}`);
+      }
+      const sweep = active.acquisition_sweep;
+      if (sweep && Object.keys(sweep).length > 0) {
+        lines.push("");
+        lines.push("### Acquisition Strategy Ablation (5 seeds)");
+        lines.push("");
+        lines.push("| Strategy | Seeds | Mean ALC-AUC ↑ | Std | Δ vs Random |");
+        lines.push("|---|---|---:|---:|---:|");
+        for (const [strategy, item] of Object.entries(sweep)) {
+          const mean = asMetric(item?.mean_ALC_AUC);
+          const std = asMetric(item?.std_ALC_AUC);
+          const delta =
+            mean !== null && randMean !== null
+              ? `${mean - randMean >= 0 ? "+" : ""}${(mean - randMean).toFixed(6)}`
+              : "N/A";
+          const seeds = Array.isArray(item?.seeds) && item.seeds.length ? item.seeds.join(", ") : "N/A";
+          lines.push(
+            `| ${strategy} | ${seeds} | ${fmtMetric(mean, 6)} | ${fmtMetric(std, 6)} | ${delta} |`,
+          );
+        }
       }
       lines.push("");
     }

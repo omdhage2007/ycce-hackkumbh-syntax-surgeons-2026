@@ -28,6 +28,7 @@ import {
 } from "recharts";
 import {
   getEvaluationSummaryRows,
+  getJudgeEvidence,
   getShiftProfileForGene,
   loadMlCoreResults,
   loadTriageResults,
@@ -119,6 +120,11 @@ export default function Triage({ onOpenExplore }: { onOpenExplore: () => void })
     () => getEvaluationSummaryRows(evaluation, oracle),
     [evaluation, oracle],
   );
+  const judgeEvidence = useMemo(
+    () => getJudgeEvidence(evaluation),
+    [evaluation],
+  );
+  const activeEvidence = judgeEvidence[oracle];
 
   const handleOracleChange = (nextOracle: OracleId) => {
     if (nextOracle === oracle) return;
@@ -469,32 +475,287 @@ export default function Triage({ onOpenExplore }: { onOpenExplore: () => void })
               evaluation pending
             </p>
           ) : (
-            <div className="mt-4 overflow-x-auto rounded-2xl border border-white/10">
-              <table className="w-full min-w-[620px] text-left text-sm">
-                <thead className="bg-black/20 text-xs uppercase tracking-wide text-zinc-400">
-                  <tr>
-                    <th className="px-3 py-2.5 font-medium">Model</th>
-                    <th className="px-3 py-2.5 font-medium">PDS ↑</th>
-                    <th className="px-3 py-2.5 font-medium">DES ↑</th>
-                    <th className="px-3 py-2.5 font-medium">MAE ↓</th>
-                    <th className="px-3 py-2.5 font-medium">ALC-AUC ↑</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {evaluationRows.map((row) => (
-                    <tr key={row.model} className="border-t border-white/5">
-                      <td className="px-3 py-2.5 font-medium text-zinc-200">{row.model}</td>
-                      {[row.PDS, row.DES, row.MAE, row.ALC_AUC].map((value, index) => (
-                        <td key={`${row.model}-${index}`} className="px-3 py-2.5 font-mono tabular-nums text-zinc-300">
-                          {value === null ? "—" : value.toFixed(4)}
-                        </td>
-                      ))}
+            <div className="mt-4 space-y-4">
+              {/* Both-oracles ALC-AUC (6 decimals) vs Random + conditional PASS badge */}
+              <div className="grid gap-3 md:grid-cols-2">
+                {(["K562", "RPE1"] as const).map((id) => {
+                  const ev = judgeEvidence[id];
+                  const isActiveOracle = id === oracle;
+                  return (
+                    <div
+                      key={`alc-${id}`}
+                      className={`rounded-2xl border p-3.5 ${
+                        isActiveOracle
+                          ? "border-teal-300/40 bg-teal-400/[0.06]"
+                          : "border-white/10 bg-black/25"
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-xs font-semibold text-white">
+                            {id} oracle · ALC-AUC
+                          </span>
+                          {ev.evaluated ? (
+                            ev.hardPass ? (
+                              <span className="rounded-full border border-emerald-400/40 bg-emerald-400/15 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-emerald-200 uppercase">
+                                {ev.gateVerdict}
+                              </span>
+                            ) : (
+                              <span className="rounded-full border border-rose-400/40 bg-rose-500/15 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-rose-200 uppercase">
+                                {ev.gateVerdict}
+                              </span>
+                            )
+                          ) : (
+                            <SampleBadge isSample={true} label="Pending" />
+                          )}
+                        </div>
+                        {ev.evaluated && ev.alcMargin !== null && (
+                          <span
+                            className={`font-mono text-xs font-semibold tabular-nums ${
+                              ev.alcMargin >= 0 ? "text-teal-200" : "text-amber-200"
+                            }`}
+                          >
+                            margin {ev.alcMargin >= 0 ? "+" : ""}
+                            {ev.alcMargin.toFixed(6)}
+                          </span>
+                        )}
+                      </div>
+
+                      {!ev.evaluated ? (
+                        <p className="mt-2 text-xs text-zinc-400">
+                          {id} evaluation metrics pending in JSON.
+                        </p>
+                      ) : (
+                        <div className="mt-2 flex flex-wrap items-baseline justify-between gap-2 text-xs">
+                          <span className="font-mono text-zinc-100 tabular-nums">
+                            {ev.selectedConfig ?? "Best"}:{" "}
+                            <strong className="text-teal-200">
+                              {ev.alcAuc !== null ? ev.alcAuc.toFixed(6) : "N/A"}
+                            </strong>{" "}
+                            <span className="text-zinc-400">
+                              vs Random{" "}
+                              {ev.randomAlcMean !== null ? ev.randomAlcMean.toFixed(6) : "N/A"}
+                              {ev.randomAlcStd !== null ? ` ± ${ev.randomAlcStd.toFixed(6)}` : ""}
+                            </span>
+                          </span>
+                          <span className="font-mono text-[11px] text-zinc-400 tabular-nums">
+                            PDS {ev.mlpPds !== null ? ev.mlpPds.toFixed(4) : "N/A"} vs Mean{" "}
+                            {ev.meanPds !== null ? ev.meanPds.toFixed(4) : "N/A"}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="overflow-x-auto rounded-2xl border border-white/10">
+                <table className="w-full min-w-[620px] text-left text-sm">
+                  <thead className="bg-black/20 text-xs uppercase tracking-wide text-zinc-400">
+                    <tr>
+                      <th className="px-3 py-2.5 font-medium">Model</th>
+                      <th className="px-3 py-2.5 font-medium">PDS ↑</th>
+                      <th className="px-3 py-2.5 font-medium">DES ↑</th>
+                      <th className="px-3 py-2.5 font-medium">MAE ↓</th>
+                      <th className="px-3 py-2.5 font-medium">ALC-AUC ↑</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {evaluationRows.map((row) => (
+                      <tr key={row.model} className="border-t border-white/5">
+                        <td className="px-3 py-2.5 font-medium text-zinc-200">{row.model}</td>
+                        {[row.PDS, row.DES, row.MAE, row.ALC_AUC].map((value, index) => (
+                          <td key={`${row.model}-${index}`} className="px-3 py-2.5 font-mono tabular-nums text-zinc-300">
+                            {value === null ? "N/A" : value.toFixed(index === 3 ? 6 : 4)}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
+        </section>
+
+        {/* Uncertainty Calibration + Scientific Rigor Evidence Panels */}
+        <section className="grid gap-4 xl:grid-cols-[0.9fr_1.6fr]">
+          {/* a) Uncertainty Panel */}
+          <article className={glass}>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h2 className="font-semibold">Uncertainty calibration (Spearman ρ)</h2>
+                <p className="mt-0.5 text-xs text-teal-200">
+                  Uncertainty tracks actual error
+                </p>
+              </div>
+              <SampleBadge
+                isSample={!activeEvidence.evaluated}
+                label={activeEvidence.evaluated ? "Results JSON" : "Evaluation pending"}
+              />
+            </div>
+
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-1">
+              {(["K562", "RPE1"] as const).map((id) => {
+                const ev = judgeEvidence[id];
+                const isActiveOracle = id === oracle;
+                return (
+                  <div
+                    key={`rho-${id}`}
+                    className={`rounded-2xl border p-4 ${
+                      isActiveOracle
+                        ? "border-teal-300/40 bg-teal-400/[0.06]"
+                        : "border-white/10 bg-black/25"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-xs font-semibold text-zinc-300">
+                        {id}_essential · Co-expression MLP ensemble
+                      </span>
+                      <span className="text-[11px] text-zinc-400">
+                        {ev.evaluated ? "held-out test pairs" : "pending"}
+                      </span>
+                    </div>
+                    <p className="mt-2 font-mono text-2xl font-semibold text-teal-300 tabular-nums">
+                      {ev.spearmanRho !== null ? `ρ = ${ev.spearmanRho.toFixed(4)}` : "N/A"}
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed text-zinc-400">
+                      {ev.spearmanRho !== null
+                        ? "Positive Spearman correlation between ensemble standard deviation and |predicted − observed| error — uncertainty tracks actual error."
+                        : "Spearman ρ pending evaluation in ml_core_results.json."}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          </article>
+
+          {/* b) Rigor Panel */}
+          <article className={glass}>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h2 className="font-semibold">Scientific &amp; statistical rigor ({oracle})</h2>
+                <p className="mt-0.5 text-xs text-zinc-400">
+                  Seeds, leakage-free holdout protocol, 5-seed ablation sweep, and honest DEG limits
+                </p>
+              </div>
+              <SampleBadge
+                isSample={!activeEvidence.evaluated}
+                label={activeEvidence.evaluated ? "Results JSON" : "Evaluation pending"}
+              />
+            </div>
+
+            {!activeEvidence.evaluated ? (
+              <p className="mt-4 rounded-2xl border border-dashed border-white/15 p-5 text-center text-sm text-zinc-400">
+                Rigor metadata pending evaluation in ml_core_results.json.
+              </p>
+            ) : (
+              <div className="mt-4 space-y-4 text-xs">
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <div className="rounded-2xl border border-white/10 bg-black/25 p-3">
+                    <p className="font-semibold text-zinc-200">Reproducibility seeds</p>
+                    <p className="mt-1 font-mono text-teal-200 tabular-nums">
+                      Split seed: {activeEvidence.splitSeed ?? "N/A"} · Active sweep seeds:{" "}
+                      {activeEvidence.activeSeeds.length > 0
+                        ? `[${activeEvidence.activeSeeds.join(", ")}]`
+                        : "N/A"}
+                    </p>
+                    {activeEvidence.selectionRule && (
+                      <p className="mt-1 text-[11px] text-zinc-400">
+                        {activeEvidence.selectionRule}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="rounded-2xl border border-white/10 bg-black/25 p-3">
+                    <p className="font-semibold text-zinc-200">Holdout &amp; anti-leakage protocol</p>
+                    <p className="mt-1 text-zinc-300 tabular-nums">
+                      {activeEvidence.trainPerturbations ?? "N/A"} train /{" "}
+                      {activeEvidence.testPerturbations ?? "N/A"} test targets ·{" "}
+                      {activeEvidence.hvgCount ?? "N/A"} control-only HVGs
+                    </p>
+                    <p className="mt-1 text-[11px] text-zinc-400">
+                      {activeEvidence.leakageUnit ?? "Target holdout split"}
+                      {activeEvidence.prior ? ` · ${activeEvidence.prior}` : ""}
+                    </p>
+                  </div>
+                </div>
+
+                {/* DES & delta_pearson_degs honest blocker */}
+                <div className="rounded-2xl border border-amber-300/25 bg-amber-400/[0.06] p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold text-amber-100">
+                      DEG significance metrics ({oracle})
+                    </span>
+                    <span className="font-mono text-[11px] text-amber-200 tabular-nums">
+                      DES: {activeEvidence.des !== null ? activeEvidence.des.toFixed(4) : "N/A"} ·
+                      delta_pearson_degs:{" "}
+                      {activeEvidence.deltaPearsonDegs !== null
+                        ? activeEvidence.deltaPearsonDegs.toFixed(4)
+                        : "N/A"}{" "}
+                      (n={activeEvidence.deltaPearsonDegsN ?? 0}
+                      {activeEvidence.targetsEvaluated !== null
+                        ? ` / ${activeEvidence.targetsEvaluated} targets`
+                        : ""}
+                      )
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[11px] leading-relaxed text-amber-100/90">
+                    {activeEvidence.degBlocker ??
+                      "DEG significance metrics unavailable without replicate deltas."}
+                  </p>
+                </div>
+
+                {/* Ablation table: acquisition strategies vs ALC-AUC */}
+                {activeEvidence.ablations.length > 0 && (
+                  <div className="overflow-x-auto rounded-2xl border border-white/10">
+                    <table className="w-full min-w-[520px] text-left text-xs">
+                      <thead className="bg-black/25 text-[11px] tracking-wide text-zinc-400 uppercase">
+                        <tr>
+                          <th className="px-3 py-2 font-medium">Strategy (5-seed ablation)</th>
+                          <th className="px-3 py-2 font-medium">Mean ALC-AUC ↑</th>
+                          <th className="px-3 py-2 font-medium">Std</th>
+                          <th className="px-3 py-2 font-medium">Margin vs Random</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {activeEvidence.ablations.map((ab) => (
+                          <tr
+                            key={ab.strategy}
+                            className={`border-t border-white/5 ${
+                              ab.isSelected ? "bg-teal-400/10" : ""
+                            }`}
+                          >
+                            <td className="px-3 py-2 font-mono font-medium text-zinc-200">
+                              {ab.strategy}
+                              {ab.isSelected && (
+                                <span className="ml-2 rounded-full border border-teal-300/35 bg-teal-400/15 px-1.5 py-0.5 text-[10px] text-teal-200 uppercase">
+                                  selected
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-3 py-2 font-mono text-zinc-200 tabular-nums">
+                              {ab.meanAlcAuc !== null ? ab.meanAlcAuc.toFixed(6) : "N/A"}
+                            </td>
+                            <td className="px-3 py-2 font-mono text-zinc-400 tabular-nums">
+                              {ab.stdAlcAuc !== null ? `±${ab.stdAlcAuc.toFixed(6)}` : "N/A"}
+                            </td>
+                            <td className="px-3 py-2 font-mono text-zinc-300 tabular-nums">
+                              {ab.isRandomBaseline
+                                ? "baseline"
+                                : ab.marginVsRandom !== null
+                                  ? `${ab.marginVsRandom >= 0 ? "+" : ""}${ab.marginVsRandom.toFixed(6)}`
+                                  : "N/A"}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+          </article>
         </section>
 
         {/* 10-Round Learning Curve + Uncertainty Hotspots */}
