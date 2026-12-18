@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "status": "blocked_data_download",
+  "source": "Replogle et al. 2022 processed Figshare+ dataset, article 20029387",
+  "seed": 42,
+  "blocker": "Sandbox DNS could not resolve ndownloader.figshare.com; no data was downloaded and no scores were computed.",
+  "datasets": {
+    "K562_essential": {
+      "status": "not_evaluated",
+      "source_file": "K562_essential_normalized_bulk_01.h5ad",
+      "shape": null,
+      "baselines": null,
+      "active_learning": null
+    },
+    "RPE1_essential": {
+      "status": "not_evaluated",
+      "source_file": "rpe1_normalized_bulk_01.h5ad",
+      "shape": null,
+      "baselines": null,
+      "active_learning": null
+    }
+  }
+}
