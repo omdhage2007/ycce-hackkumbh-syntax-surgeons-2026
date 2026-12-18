@@ -51,9 +51,14 @@ export default function App() {
 
   // Debounce slider input so dragging never recomputes needlessly.
   useEffect(() => {
-    const id = window.setTimeout(() => setDose(doseInput), 250);
+    if (doseInput === dose) return;
+    const id = window.setTimeout(() => {
+      setDose(doseInput);
+      setIndex(0);
+      setRunning(false);
+    }, 250);
     return () => window.clearTimeout(id);
-  }, [doseInput]);
+  }, [doseInput, dose]);
 
   // Cached run: recomputed only when substance/dose actually change.
   const run = useMemo(() => simulate(substanceId, dose), [substanceId, dose]);
@@ -61,7 +66,12 @@ export default function App() {
   const point = run.points[Math.min(index, run.points.length - 1)];
   const finished = index >= run.points.length - 1;
 
-  useEffect(() => { setIndex(0); setRunning(false); }, [run]);
+  const selectSubstance = (id: SubstanceId) => {
+    if (id === substanceId) return;
+    setSubstanceId(id);
+    setIndex(0);
+    setRunning(false);
+  };
 
   useEffect(() => {
     if (!running) return;
@@ -164,7 +174,7 @@ export default function App() {
                 return (
                   <button
                     key={s.id}
-                    onClick={() => setSubstanceId(s.id)}
+                    onClick={() => selectSubstance(s.id)}
                     className={`w-full rounded-xl border p-3 text-left transition ${active ? "border-teal-300/60 bg-teal-300/10" : "border-white/10 bg-white/[0.03] hover:border-white/25"}`}
                   >
                     <span className="flex items-center gap-2 text-sm font-medium">

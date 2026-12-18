@@ -151,3 +151,14 @@
 5. **Hydrogen Peroxide — `atp: -45` & `ec50: 45` (THRESHOLD / BIPHASIC DISAGREEMENT):**
    - *Model:* Smooth Hill curve (`ec50: 45`, `hillN: 1.8`) driving `ros: +70`, `atp: -45`, `damagePerHour: 3.0`.
    - *Sourced data:* Direction agrees across all five metrics (activation, cytokines, ROS, ATP collapse, viability loss). However, biologically H₂O₂ shows a **sharp mechanistic threshold**: at `100–200 µM` it induces ROS, cytokines, and **caspase-dependent apoptosis without severe ATP collapse**, whereas **`2 mM`** triggers PARP1 hyperactivation that **crashes intracellular ATP and switches death to necrosis** ([PMID: 12867996](https://pubmed.ncbi.nlm.nih.gov/12867996/), [PMID: 30733764](https://pubmed.ncbi.nlm.nih.gov/30733764/)). Furthermore, `onsetTauHours: 0.8` is appropriately the fastest of all four stimuli, matching 45 min–3 h oxidative bursts.
+
+---
+
+## 6. Model Limitations
+
+CellScope is an educational, single-cell mechanistic simulator (`0–100` normalised dose scale), not a quantitative pharmacokinetic or clinical predictor. Its key scientific limitations must be stated transparently:
+
+1. **LPS alone vs. acute endotoxin stress (`PMID: 30825774`):** Published measurements in primary human monocyte-derived macrophages (hMDMs) show that 16–24 h stimulation with **LPS alone preserves oxidative phosphorylation, increases intracellular ATP, leaves mitochondrial ROS unchanged, and does not reduce cell viability** ([PMID: 30825774](https://pubmed.ncbi.nlm.nih.gov/30825774/)). In contrast, CellScope's `lps-toxin` profile (`atp: -35`, `ros: +55`, `damagePerHour: 2.4`; dose `90` → health `36`) produces a steep energetic and viability crash. That behaviour **models acute endotoxin stress** (such as multi-signal inflammasome/pyroptotic injury or severe septic/murine Warburg-like bioenergetic failure) rather than resting primary human macrophages exposed to extracellular LPS alone.
+2. **Normalised dose scale vs. molar potency:** The `0–100` dose slider is normalised per substance rather than mapped to a shared molar axis, so `ec50` values (`30`, `35`, `40`, `45`) cannot be compared as real-world potencies (nanomolar dexamethasone vs. ng/mL LPS vs. sub-millimolar H₂O₂).
+3. **Unmeasured parameters & class heterogeneity:** No direct human macrophage intracellular ATP curve was found for dexamethasone (`atp: +4`) or for pure soluble vaccine antigen (`atp: -6`), and no single universal EC50 exists across vaccine antigen/adjuvant classes; those parameters remain illustrative.
+4. **Single isolated cell:** The engine omits paracrine cytokine feedback, adaptive T-cell crosstalk, secondary inflammasome triggers (e.g., extracellular ATP), and in vivo absorption/clearance.

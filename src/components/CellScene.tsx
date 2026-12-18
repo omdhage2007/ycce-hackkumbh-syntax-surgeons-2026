@@ -1,4 +1,4 @@
-import { useMemo, useRef } from "react";
+import { useRef } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { Float, OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
@@ -21,24 +21,31 @@ const LYSOSOMES: [number, number, number][] = [
   [0.95, 1.25, -0.15], [-1.55, 0.75, -0.55],
 ];
 
+function createCytoplasmParticles(): Float32Array {
+  const positions = new Float32Array(420 * 3);
+  let seed = 0x5f3759df;
+  const nextRand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  for (let i = 0; i < 420; i++) {
+    const r = 1.9 * Math.cbrt(nextRand());
+    const theta = nextRand() * Math.PI * 2;
+    const phi = Math.acos(2 * nextRand() - 1);
+    positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+    positions[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
+    positions[i * 3 + 2] = r * Math.cos(phi);
+  }
+  return positions;
+}
+
+const CYTOPLASM_PARTICLES = createCytoplasmParticles();
+
 function Cell({ point, running }: { point: TimePoint; running: boolean }) {
   const group = useRef<THREE.Group>(null!);
   const membrane = useRef<THREE.Mesh>(null!);
   const nucleus = useRef<THREE.Mesh>(null!);
   const color = healthColor(point.health);
-
-  const particles = useMemo(() => {
-    const positions = new Float32Array(420 * 3);
-    for (let i = 0; i < 420; i++) {
-      const r = 1.9 * Math.cbrt(Math.random());
-      const theta = Math.random() * Math.PI * 2;
-      const phi = Math.acos(2 * Math.random() - 1);
-      positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
-      positions[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
-      positions[i * 3 + 2] = r * Math.cos(phi);
-    }
-    return positions;
-  }, []);
 
   useFrame(({ clock }, delta) => {
     const t = clock.elapsedTime;
@@ -105,7 +112,7 @@ function Cell({ point, running }: { point: TimePoint; running: boolean }) {
       {/* Cytoplasm particles */}
       <points>
         <bufferGeometry>
-          <bufferAttribute attach="attributes-position" args={[particles, 3]} />
+          <bufferAttribute attach="attributes-position" args={[CYTOPLASM_PARTICLES, 3]} />
         </bufferGeometry>
         <pointsMaterial color="#99f6e4" size={0.035} transparent opacity={0.55} />
       </points>
