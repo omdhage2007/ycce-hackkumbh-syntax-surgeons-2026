@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Activity, BarChart3, Biohazard, BookOpen, Home, LogIn, LogOut, FlaskConical, HeartPulse, Pause, Play,
+  Activity, BarChart3, Biohazard, BookOpen, Compass, Dna, Home, LogIn, LogOut, FlaskConical, HeartPulse, Pause, Play,
   RotateCcw, ShieldPlus, Sparkles, Syringe, Zap,
 } from "lucide-react";
 import {
@@ -12,6 +12,7 @@ import Landing from "./components/Landing";
 import Analytics, { type SavedRun } from "./components/Analytics";
 import Login from "./components/Login";
 import Science from "./components/Science";
+import Triage from "./components/Triage";
 import { SUBSTANCES, simulate, summarise, type SubstanceId } from "./lib/simulation";
 
 const UI_SUBSTANCES = SUBSTANCES.filter((s) => s.id !== "paracetamol-overdose");
@@ -37,7 +38,7 @@ function Metric({ label, value, color }: { label: string; value: number; color: 
 }
 
 export default function App() {
-  const [page, setPage] = useState<"landing" | "login" | "lab" | "analytics" | "science">("landing");
+  const [page, setPage] = useState<"landing" | "login" | "triage" | "lab" | "analytics" | "science">("landing");
   const [user, setUser] = useState<string | null>(() => sessionStorage.getItem("cellscope-user"));
   const [notice, setNotice] = useState<string | null>(null);
   const [saved, setSaved] = useState<SavedRun[]>([]);
@@ -100,8 +101,9 @@ export default function App() {
   }, ...prev].slice(0, 8));
 
   const go = (p: typeof page) => {
-    if ((p === "lab" || p === "analytics") && !user) {
-      setNotice("Sign in first to open the " + (p === "lab" ? "virtual lab." : "analytics."));
+    if ((p === "triage" || p === "lab" || p === "analytics") && !user) {
+      const label = p === "triage" ? "triage dashboard." : p === "lab" ? "Explore lab." : "analytics.";
+      setNotice("Sign in first to open the " + label);
       setPage("login");
       return;
     }
@@ -112,7 +114,7 @@ export default function App() {
     sessionStorage.setItem("cellscope-user", email);
     setUser(email);
     setNotice(null);
-    setPage("analytics");
+    setPage("triage");
   };
   const handleLogout = () => {
     sessionStorage.removeItem("cellscope-user");
@@ -131,7 +133,7 @@ export default function App() {
       </button>
       <div className="flex items-center gap-2">
         <div className={`flex items-center gap-1 rounded-full border p-1 ${light ? "border-zinc-200 bg-white" : "border-white/10 bg-white/[0.04]"}`}>
-          {([["landing", Home, "Home"], ["science", BookOpen, "Science"], ["lab", FlaskConical, "Virtual Lab"], ["analytics", BarChart3, "Analytics"]] as const).map(([p, Icon, label]) => (
+          {([["landing", Home, "Home"], ["triage", Dna, "Triage UI"], ["lab", Compass, "Explore Lab"], ["analytics", BarChart3, "Analytics"], ["science", BookOpen, "Science"]] as const).map(([p, Icon, label]) => (
             <button key={p} onClick={() => go(p)}
               className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition ${page === p ? "bg-teal-400 text-teal-950" : light ? "text-zinc-600 hover:text-zinc-950" : "text-zinc-400 hover:text-white"}`}>
               <Icon className="size-4" /><span className="hidden md:inline">{label}</span>
@@ -153,8 +155,9 @@ export default function App() {
     </nav>
   );
 
-  if (page === "landing") return (<div className="min-h-screen bg-[#f7f8f5] font-sans">{nav}<Landing onLogin={() => go(user ? "lab" : "login")} onScience={() => go("science")} /></div>);
-  if (page === "science") return (<div className="min-h-screen bg-[#f7f8f5] font-sans">{nav}<Science onLogin={() => go(user ? "lab" : "login")} /></div>);
+  if (page === "landing") return (<div className="min-h-screen bg-[#f7f8f5] font-sans">{nav}<Landing onLogin={() => go(user ? "triage" : "login")} onScience={() => go("science")} /></div>);
+  if (page === "triage") return (<div className="min-h-screen bg-[#07110f] font-sans">{nav}<Triage onOpenExplore={() => go("lab")} /></div>);
+  if (page === "science") return (<div className="min-h-screen bg-[#f7f8f5] font-sans">{nav}<Science onLogin={() => go(user ? "triage" : "login")} /></div>);
   if (page === "login") return (<div className="min-h-screen bg-[#f7f8f5] font-sans">{nav}<Login notice={notice} onLogin={handleLogin} onBack={() => go("landing")} /></div>);
   if (page === "analytics") return (<div className="min-h-screen bg-[#07110f] font-sans">{nav}<Analytics run={run} saved={saved} onSave={saveRun} onOpenLab={() => go("lab")} /></div>);
 
