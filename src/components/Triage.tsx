@@ -148,6 +148,11 @@ export default function Triage({ onOpenExplore }: { onOpenExplore: () => void })
     });
   }, [currentBatch, criterionFilter, search]);
 
+  const prevRoundMetric = useMemo(
+    () => dataset.learningCurve.find((p) => p.round === round - 1),
+    [dataset, round],
+  );
+
   const roundMetric = useMemo(
     () =>
       dataset.learningCurve.find((p) => p.round === round) ??
@@ -155,15 +160,38 @@ export default function Triage({ onOpenExplore }: { onOpenExplore: () => void })
     [dataset, round],
   );
 
-  const finalMetric = dataset.learningCurve[dataset.learningCurve.length - 1];
-  const shiftProfile = useMemo(
-    () => getShiftProfileForGene(dataset, selectedGene),
-    [dataset, selectedGene],
-  );
+  const roundAcquiredCount = useMemo(() => {
+    if (currentBatch.length > 0) return currentBatch.length;
+    if (roundMetric && prevRoundMetric) {
+      return Math.max(0, roundMetric.genesEvaluated - prevRoundMetric.genesEvaluated);
+    }
+    return 0;
+  }, [currentBatch.length, prevRoundMetric, roundMetric]);
 
+  const finalMetric = dataset.learningCurve[dataset.learningCurve.length - 1];
   const profiledGenes = useMemo(
     () => Object.keys(dataset.perturbationShifts),
     [dataset],
+  );
+
+  const effectiveSelectedGene = useMemo(() => {
+    if (
+      dataset.perturbationShifts[selectedGene] ||
+      currentBatch.some((row) => row.gene === selectedGene)
+    ) {
+      return selectedGene;
+    }
+    return (
+      dataset.hotspots[0]?.gene ??
+      currentBatch[0]?.gene ??
+      profiledGenes[0] ??
+      ""
+    );
+  }, [currentBatch, dataset, profiledGenes, selectedGene]);
+
+  const shiftProfile = useMemo(
+    () => getShiftProfileForGene(dataset, effectiveSelectedGene),
+    [dataset, effectiveSelectedGene],
   );
 
   const selectGeneFromHotspot = (gene: string, targetRound: number) => {
@@ -293,10 +321,16 @@ export default function Triage({ onOpenExplore }: { onOpenExplore: () => void })
               <Layers className="size-4 text-teal-300" />
             </div>
             <p className="mt-2 text-3xl font-semibold tracking-tight tabular-nums">
-              {currentBatch.length} genes
+              {currentBatch.length > 0
+                ? `${currentBatch.length} genes`
+                : roundAcquiredCount > 0
+                  ? `+${roundAcquiredCount} acquired`
+                  : "0 genes"}
             </p>
             <p className="mt-1 text-xs text-zinc-400 tabular-nums">
-              {roundMetric.genesEvaluated} / {finalMetric.genesEvaluated} labeled perturbations
+              {currentBatch.length === 0 && roundAcquiredCount > 0 && prevRoundMetric
+                ? `${prevRoundMetric.genesEvaluated} → ${roundMetric.genesEvaluated} labeled · per-gene list omitted`
+                : `${roundMetric.genesEvaluated} / ${finalMetric.genesEvaluated} labeled perturbations`}
             </p>
           </article>
 
@@ -487,7 +521,7 @@ export default function Triage({ onOpenExplore }: { onOpenExplore: () => void })
                   Uncertainty hotspots are not included in this evaluation JSON.
                 </div>
               ) : dataset.hotspots.map((hs) => {
-                const active = selectedGene === hs.gene;
+                const active = effectiveSelectedGene === hs.gene;
                 return (
                   <button
                     key={hs.id}
@@ -511,7 +545,7 @@ export default function Triage({ onOpenExplore }: { onOpenExplore: () => void })
                         </span>
                       </div>
                       <span className="font-mono text-xs font-semibold text-amber-200 tabular-nums">
-                        u = {hs.uncertainty.toFixed(2)}
+                        u = {hs.uncertainty.toFixed(isSample ? 2 : 3)}
                       </span>
                     </div>
                     <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">
@@ -520,7 +554,7 @@ export default function Triage({ onOpenExplore }: { onOpenExplore: () => void })
                     <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10">
                       <div
                         className="h-full rounded-full bg-gradient-to-r from-teal-400 to-amber-300"
-                        style={{ width: `${Math.round(hs.uncertainty * 100)}%` }}
+                        style={{ width: `${Math.min(100, Math.round(hs.uncertainty * 100))}%` }}
                       />
                     </div>
                   </button>
@@ -537,10 +571,16 @@ export default function Triage({ onOpenExplore }: { onOpenExplore: () => void })
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h2 className="font-semibold">
-                  Batch selection — Round {round} ({currentBatch.length} genes)
+                  Batch selection — Round {round} (
+                  {currentBatch.length > 0
+                    ? `${currentBatch.length} genes`
+                    : roundAcquiredCount > 0
+                      ? `+${roundAcquiredCount} acquired · gene list absent`
+                      : "0 genes"}
+                  )
                 </h2>
                 <p className="mt-0.5 text-xs text-zinc-400">
-                  20 CRISPRi perturbations selected per round with acquisition rationale
+                  {dataset.batchSize} CRISPRi perturbations selected per round with acquisition rationale
                 </p>
               </div>
               <SampleBadge isSample={isSample} />
@@ -563,102 +603,159 @@ export default function Triage({ onOpenExplore }: { onOpenExplore: () => void })
               ))}
             </div>
 
-            {/* Filter & Search */}
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <div className="relative min-w-[180px] flex-1">
-                <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-zinc-500" />
-                <input
-                  type="text"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Filter gene, pathway, or reason…"
-                  aria-label="Filter batch genes"
-                  className="w-full rounded-xl border border-white/10 bg-black/30 py-1.5 pr-3 pl-8 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-teal-400/60 focus:outline-none"
-                />
-              </div>
-              <select
-                value={criterionFilter}
-                onChange={(e) =>
-                  setCriterionFilter(e.target.value as "All" | AcquisitionCriterion)
-                }
-                aria-label="Filter by acquisition criterion"
-                className="rounded-xl border border-white/10 bg-[#0b1714] px-3 py-1.5 text-xs text-zinc-200 focus:border-teal-400/60 focus:outline-none"
-              >
-                {CRITERIA_FILTERS.map((c) => (
-                  <option key={c} value={c}>
-                    {c === "All" ? "All criteria" : c}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {currentBatch.length === 0 ? (
+              <div className="mt-4 rounded-2xl border border-dashed border-white/15 bg-black/25 p-5 text-xs leading-relaxed text-zinc-300">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-zinc-100">
+                    Round {round} acquisition summary ({oracle})
+                  </span>
+                  <span className="rounded-full border border-teal-300/30 bg-teal-400/10 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-teal-200 tabular-nums">
+                    {roundAcquiredCount > 0
+                      ? `+${roundAcquiredCount} perturbations acquired`
+                      : "No batch rows exported"}
+                  </span>
+                </div>
 
-            <div className="mt-4 max-h-[430px] overflow-auto rounded-2xl border border-white/10">
-              <table className="w-full min-w-[640px] text-left text-xs">
-                <thead className="sticky top-0 bg-[#0b1714] text-[11px] tracking-wide text-zinc-400 uppercase">
-                  <tr className="border-b border-white/10">
-                    <th className="px-3 py-2.5 font-medium">#</th>
-                    <th className="px-3 py-2.5 font-medium">Gene</th>
-                    <th className="px-3 py-2.5 font-medium">Pathway</th>
-                    <th className="px-3 py-2.5 font-medium">Why selected</th>
-                    <th className="px-3 py-2.5 font-medium">Uncert.</th>
-                    <th className="px-3 py-2.5 font-medium">Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredBatch.length === 0 ? (
-                    <tr>
-                      <td
-                        colSpan={6}
-                        className="px-3 py-6 text-center text-zinc-500"
-                      >
-                        {currentBatch.length === 0
-                          ? "Per-round batch gene rows are not included in this evaluation JSON."
-                          : `No perturbations match this filter in Round ${round}.`}
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredBatch.map((row) => {
-                      const active = selectedGene === row.gene;
-                      return (
-                        <tr
-                          key={`${round}-${row.gene}`}
-                          onClick={() => setSelectedGene(row.gene)}
-                          className={`cursor-pointer border-b border-white/5 transition last:border-0 ${
-                            active
-                              ? "bg-teal-400/12"
-                              : "hover:bg-white/[0.04]"
-                          }`}
-                        >
-                          <td className="px-3 py-2.5 text-zinc-500 tabular-nums">
-                            {row.rank}
-                          </td>
-                          <td className="px-3 py-2.5 font-mono font-semibold text-teal-200">
-                            {row.gene}
-                          </td>
-                          <td className="px-3 py-2.5 text-zinc-300">
-                            {row.pathway}
-                          </td>
-                          <td className="px-3 py-2.5 leading-relaxed text-zinc-300">
-                            <span className="mr-1.5 inline-block rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-medium text-sky-200">
-                              {row.acquisitionCriterion}
-                            </span>
-                            {row.whySelected}
-                          </td>
-                          <td className="px-3 py-2.5 font-mono text-amber-200 tabular-nums">
-                            {row.uncertainty.toFixed(2)}
-                          </td>
-                          <td className="px-3 py-2.5">
-                            <span className="rounded-full border border-amber-300/25 bg-amber-400/10 px-2 py-0.5 text-[10px] font-medium text-amber-200 uppercase">
-                              {row.status}
-                            </span>
+                <dl className="mt-3 grid gap-2 sm:grid-cols-3">
+                  <div className="rounded-xl border border-white/10 bg-black/25 px-3 py-2">
+                    <dt className="text-[11px] text-zinc-400">Labeled pool</dt>
+                    <dd className="mt-0.5 font-mono font-semibold text-zinc-100 tabular-nums">
+                      {prevRoundMetric
+                        ? `${prevRoundMetric.genesEvaluated} → ${roundMetric.genesEvaluated}`
+                        : roundMetric.genesEvaluated}
+                    </dd>
+                  </div>
+                  <div className="rounded-xl border border-white/10 bg-black/25 px-3 py-2">
+                    <dt className="text-[11px] text-zinc-400">Acquisition policy</dt>
+                    <dd className="mt-0.5 font-mono font-semibold text-teal-200">
+                      {dataset.acquisitionMeta?.selectedConfiguration ??
+                        dataset.acquisitionMeta?.acquisition ??
+                        "active_learning"}
+                      {typeof dataset.acquisitionMeta?.uncertaintyWeight === "number"
+                        ? ` (w=${dataset.acquisitionMeta.uncertaintyWeight.toFixed(2)})`
+                        : ""}
+                    </dd>
+                  </div>
+                  <div className="rounded-xl border border-white/10 bg-black/25 px-3 py-2">
+                    <dt className="text-[11px] text-zinc-400">Measured R{round} PDS</dt>
+                    <dd className="mt-0.5 font-mono font-semibold text-zinc-100 tabular-nums">
+                      {roundMetric.ourModel.toFixed(4)} (rand {roundMetric.random.toFixed(4)})
+                    </dd>
+                  </div>
+                </dl>
+
+                {dataset.acquisitionMeta?.selectionRule && (
+                  <p className="mt-3 text-[11px] text-zinc-400">
+                    Selection rule: {dataset.acquisitionMeta.selectionRule}
+                  </p>
+                )}
+
+                <p className="mt-2 rounded-xl border border-amber-300/20 bg-amber-400/[0.06] px-3 py-2 text-[11px] text-amber-100">
+                  Honest empty state: per-round selected gene IDs and per-gene reasons are absent
+                  from <code className="text-amber-200">ml_core_results.json</code> (the Python
+                  pipeline exports aggregate round counts and PDS curves only — zero gene rows are
+                  fabricated). Inspect the 200 evaluated held-out targets in Stage 1 or Top Gene
+                  Shifts.
+                </p>
+              </div>
+            ) : (
+              <>
+                {/* Filter & Search */}
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <div className="relative min-w-[180px] flex-1">
+                    <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-zinc-500" />
+                    <input
+                      type="text"
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      placeholder="Filter gene, pathway, or reason…"
+                      aria-label="Filter batch genes"
+                      className="w-full rounded-xl border border-white/10 bg-black/30 py-1.5 pr-3 pl-8 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-teal-400/60 focus:outline-none"
+                    />
+                  </div>
+                  <select
+                    value={criterionFilter}
+                    onChange={(e) =>
+                      setCriterionFilter(e.target.value as "All" | AcquisitionCriterion)
+                    }
+                    aria-label="Filter by acquisition criterion"
+                    className="rounded-xl border border-white/10 bg-[#0b1714] px-3 py-1.5 text-xs text-zinc-200 focus:border-teal-400/60 focus:outline-none"
+                  >
+                    {CRITERIA_FILTERS.map((c) => (
+                      <option key={c} value={c}>
+                        {c === "All" ? "All criteria" : c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="mt-4 max-h-[430px] overflow-auto rounded-2xl border border-white/10">
+                  <table className="w-full min-w-[640px] text-left text-xs">
+                    <thead className="sticky top-0 bg-[#0b1714] text-[11px] tracking-wide text-zinc-400 uppercase">
+                      <tr className="border-b border-white/10">
+                        <th className="px-3 py-2.5 font-medium">#</th>
+                        <th className="px-3 py-2.5 font-medium">Gene</th>
+                        <th className="px-3 py-2.5 font-medium">Pathway</th>
+                        <th className="px-3 py-2.5 font-medium">Why selected</th>
+                        <th className="px-3 py-2.5 font-medium">Uncert.</th>
+                        <th className="px-3 py-2.5 font-medium">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredBatch.length === 0 ? (
+                        <tr>
+                          <td
+                            colSpan={6}
+                            className="px-3 py-6 text-center text-zinc-500"
+                          >
+                            No perturbations match this filter in Round {round}.
                           </td>
                         </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
+                      ) : (
+                        filteredBatch.map((row) => {
+                          const active = effectiveSelectedGene === row.gene;
+                          return (
+                            <tr
+                              key={`${round}-${row.gene}`}
+                              onClick={() => setSelectedGene(row.gene)}
+                              className={`cursor-pointer border-b border-white/5 transition last:border-0 ${
+                                active
+                                  ? "bg-teal-400/12"
+                                  : "hover:bg-white/[0.04]"
+                              }`}
+                            >
+                              <td className="px-3 py-2.5 text-zinc-500 tabular-nums">
+                                {row.rank}
+                              </td>
+                              <td className="px-3 py-2.5 font-mono font-semibold text-teal-200">
+                                {row.gene}
+                              </td>
+                              <td className="px-3 py-2.5 text-zinc-300">
+                                {row.pathway}
+                              </td>
+                              <td className="px-3 py-2.5 leading-relaxed text-zinc-300">
+                                <span className="mr-1.5 inline-block rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-medium text-sky-200">
+                                  {row.acquisitionCriterion}
+                                </span>
+                                {row.whySelected}
+                              </td>
+                              <td className="px-3 py-2.5 font-mono text-amber-200 tabular-nums">
+                                {row.uncertainty.toFixed(isSample ? 2 : 3)}
+                              </td>
+                              <td className="px-3 py-2.5">
+                                <span className="rounded-full border border-amber-300/25 bg-amber-400/10 px-2 py-0.5 text-[10px] font-medium text-amber-200 uppercase">
+                                  {row.status}
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
           </article>
 
           {/* Top Gene Shifts per Perturbation */}
@@ -682,26 +779,34 @@ export default function Triage({ onOpenExplore }: { onOpenExplore: () => void })
               </label>
               <select
                 id="perturbation-select"
-                value={selectedGene}
+                value={effectiveSelectedGene}
                 onChange={(e) => setSelectedGene(e.target.value)}
                 className="flex-1 rounded-xl border border-white/15 bg-[#0b1714] px-3 py-1.5 font-mono text-xs text-teal-200 focus:border-teal-400/60 focus:outline-none"
               >
-                <optgroup label="Hotspots with downstream profiles (sample)">
+                <optgroup
+                  label={
+                    isSample
+                      ? "Hotspots with downstream profiles (sample)"
+                      : "Held-out evaluated perturbations (ml_core_results.json)"
+                  }
+                >
                   {profiledGenes.map((g) => (
                     <option key={g} value={g}>
                       {g} — {dataset.perturbationShifts[g].pathway}
                     </option>
                   ))}
                 </optgroup>
-                <optgroup label={`Round ${round} batch`}>
-                  {currentBatch
-                    .filter((b) => !dataset.perturbationShifts[b.gene])
-                    .map((b) => (
-                      <option key={b.gene} value={b.gene}>
-                        {b.gene} — {b.pathway}
-                      </option>
-                    ))}
-                </optgroup>
+                {currentBatch.length > 0 && (
+                  <optgroup label={`Round ${round} batch`}>
+                    {currentBatch
+                      .filter((b) => !dataset.perturbationShifts[b.gene])
+                      .map((b) => (
+                        <option key={b.gene} value={b.gene}>
+                          {b.gene} — {b.pathway}
+                        </option>
+                      ))}
+                  </optgroup>
+                )}
               </select>
             </div>}
 
@@ -717,7 +822,7 @@ export default function Triage({ onOpenExplore }: { onOpenExplore: () => void })
               </span>
               <span>Round {shiftProfile.round}</span>
               <span className="font-mono text-amber-200">
-                u = {shiftProfile.uncertainty.toFixed(2)}
+                u = {shiftProfile.uncertainty.toFixed(isSample ? 2 : 3)}
               </span>
             </div>
 
@@ -750,7 +855,7 @@ export default function Triage({ onOpenExplore }: { onOpenExplore: () => void })
                       <CartesianGrid stroke="rgba(255,255,255,0.07)" />
                       <XAxis
                         type="number"
-                        domain={[-2.5, 2.5]}
+                        domain={isSample ? [-2.5, 2.5] : ["auto", "auto"]}
                         tick={{ fill: "#a1a1aa", fontSize: 11 }}
                       />
                       <YAxis
@@ -761,7 +866,11 @@ export default function Triage({ onOpenExplore }: { onOpenExplore: () => void })
                       />
                       <Tooltip contentStyle={tooltipStyle} />
                       <ReferenceLine x={0} stroke="rgba(255,255,255,0.25)" />
-                      <Bar dataKey="log2FoldChange" name="log2FC (sample)" radius={[4, 4, 4, 4]}>
+                      <Bar
+                        dataKey="log2FoldChange"
+                        name={isSample ? "log2FC (sample)" : "predicted delta_y"}
+                        radius={[4, 4, 4, 4]}
+                      >
                         {shiftProfile.topShifts.map((entry) => (
                           <Cell
                             key={entry.targetGene}
@@ -796,10 +905,10 @@ export default function Triage({ onOpenExplore }: { onOpenExplore: () => void })
                           }
                         >
                           {item.log2FoldChange > 0 ? "+" : ""}
-                          {item.log2FoldChange.toFixed(2)} log2FC
+                          {item.log2FoldChange.toFixed(2)} {isSample ? "log2FC" : "delta_y"}
                         </span>
                         <span className="text-zinc-500">
-                          ±{item.uncertainty.toFixed(2)}
+                          ±{item.uncertainty.toFixed(isSample ? 2 : 3)}
                         </span>
                       </span>
                     </li>

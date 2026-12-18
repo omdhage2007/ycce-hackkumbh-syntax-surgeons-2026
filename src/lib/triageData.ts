@@ -59,6 +59,13 @@ export interface OracleTriageDataset {
   batchSize: number;
   dataOrigin: "sample" | "results-json";
   sourceNote: string;
+  acquisitionMeta?: {
+    selectedConfiguration?: string;
+    acquisition?: string;
+    uncertaintyWeight?: number;
+    selectionRule?: string;
+    alcAuc?: number | null;
+  };
   learningCurve: LearningCurvePoint[];
   batches: Record<number, BatchGeneSelection[]>;
   hotspots: UncertaintyHotspot[];
@@ -85,11 +92,22 @@ export interface MlCoreDatasetResults {
   shape?: { observations?: number; genes?: number };
   split?: { train_perturbations?: number; test_perturbations?: number; seed?: number };
   baselines?: Record<string, MlCoreBaselineMetrics>;
+  gene_predictions?: unknown[];
+  batches?: unknown;
   active_learning?: {
+    seed?: number;
+    acquisition?: string;
+    uncertainty_weight?: number;
+    selected_configuration?: string;
+    selection_rule?: string;
     PDS_curve?: number[];
     labeled_counts?: number[];
     ALC_AUC?: number | null;
     final_metrics?: MlCoreBaselineMetrics;
+    batches?: unknown;
+    round_batches?: unknown;
+    selected_batches?: unknown;
+    round_selections?: unknown;
     uniform_random_5_seed_summary?: {
       mean_ALC_AUC?: number | null;
       runs?: Array<{ PDS_curve?: number[]; final_metrics?: MlCoreBaselineMetrics }>;
@@ -569,6 +587,186 @@ function average(values: unknown[]): number | null {
   return finite.length ? finite.reduce((sum, value) => sum + value, 0) / finite.length : null;
 }
 
+function normalizeAcquisitionCriterion(value: unknown): AcquisitionCriterion {
+  const text = typeof value === "string" ? value.toLowerCase() : "";
+  if (text.includes("epistatic") || text.includes("bald")) return "Epistatic / BALD";
+  if (text.includes("diversity") || text.includes("novelty")) return "Pathway diversity";
+  if (text.includes("cluster") || text.includes("boundary")) return "Cluster boundary";
+  return "Ensemble disagreement";
+}
+
+function parseBatchRow(item: unknown, fallbackRank: number): BatchGeneSelection | null {
+  if (!isRecord(item)) return null;
+  const rawGene = item.gene ?? item.target_gene ?? item.targetGene ?? item.perturbation;
+  const gene = typeof rawGene === "string" ? rawGene.trim() : "";
+  if (!gene) return null;
+
+  const rank = isFiniteNumber(item.rank) ? item.rank : fallbackRank;
+  const pathway =
+    typeof item.pathway === "string" && item.pathway.trim()
+      ? item.pathway.trim()
+      : "—";
+  const rawReason =
+    item.whySelected ?? item.why_selected ?? item.reason ?? item.rationale ?? item.selection_reason;
+  const whySelected =
+    typeof rawReason === "string" && rawReason.trim()
+      ? rawReason.trim()
+      : "Selected by active-learning acquisition policy.";
+  const acquisitionCriterion = normalizeAcquisitionCriterion(
+    item.acquisitionCriterion ?? item.acquisition_criterion ?? item.criterion ?? item.acquisition,
+  );
+  const uncertainty = isFiniteNumber(
+    item.uncertainty ?? item.epistemic_uncertainty ?? item.std,
+  )
+    ? (item.uncertainty ?? item.epistemic_uncertainty ?? item.std) as number
+    : 0;
+  const predictedShift = isFiniteNumber(
+    item.predictedShift ?? item.predicted_shift ?? item.delta_y ?? item.delta,
+  )
+    ? (item.predictedShift ?? item.predicted_shift ?? item.delta_y ?? item.delta) as number
+    : 0;
+
+  return {
+    rank,
+    gene,
+    pathway,
+    whySelected,
+    acquisitionCriterion,
+    uncertainty,
+    predictedShift,
+    status: "verified",
+  };
+}
+
+function extractBatches(
+  rawDataset: MlCoreDatasetResults,
+  active: NonNullable<MlCoreDatasetResults["active_learning"]>,
+): Record<number, BatchGeneSelection[]> {
+  const rawBatches =
+    active.batches ??
+    active.round_batches ??
+    active.selected_batches ??
+    active.round_selections ??
+    rawDataset.batches;
+  const parsed: Record<number, BatchGeneSelection[]> = {};
+
+  if (Array.isArray(rawBatches)) {
+    rawBatches.forEach((entry, index) => {
+      if (!isRecord(entry)) return;
+      const roundNumber = isFiniteNumber(entry.round) ? entry.round : index + 1;
+      const rows = entry.genes ?? entry.items ?? entry.selected ?? entry.rows ?? entry.perturbations;
+      if (!Array.isArray(rows)) return;
+      const items = rows
+        .map((row, rowIndex) => parseBatchRow(row, rowIndex + 1))
+        .filter((row): row is BatchGeneSelection => row !== null);
+      if (items.length > 0) parsed[roundNumber] = items;
+    });
+    return parsed;
+  }
+
+  if (isRecord(rawBatches)) {
+    for (const [key, rows] of Object.entries(rawBatches)) {
+      const roundNumber = Number(key);
+      if (!Number.isInteger(roundNumber) || roundNumber < 1 || !Array.isArray(rows)) continue;
+      const items = rows
+        .map((row, rowIndex) => parseBatchRow(row, rowIndex + 1))
+        .filter((row): row is BatchGeneSelection => row !== null);
+      if (items.length > 0) parsed[roundNumber] = items;
+    }
+  }
+
+  return parsed;
+}
+
+function extractGeneShiftsAndHotspots(
+  rawDataset: MlCoreDatasetResults,
+  roundsTotal: number,
+): {
+  perturbationShifts: Record<string, PerturbationShiftProfile>;
+  hotspots: UncertaintyHotspot[];
+} {
+  const rawPreds = Array.isArray(rawDataset.gene_predictions) ? rawDataset.gene_predictions : [];
+  const perturbationShifts: Record<string, PerturbationShiftProfile> = {};
+  const hotspotCandidates: Array<UncertaintyHotspot & { confidence: number | null }> = [];
+
+  for (const entry of rawPreds) {
+    if (!isRecord(entry)) continue;
+    const targetGene = typeof entry.target_gene === "string" ? entry.target_gene.trim() : "";
+    const deltaBlock = isRecord(entry.predicted_delta_y) ? entry.predicted_delta_y : null;
+    if (!targetGene || !deltaBlock) continue;
+
+    const parseDirection = (list: unknown, direction: "up" | "down"): DownstreamGeneShift[] => {
+      if (!Array.isArray(list)) return [];
+      const out: DownstreamGeneShift[] = [];
+      for (const item of list) {
+        if (!isRecord(item)) continue;
+        const g = typeof item.gene === "string" ? item.gene.trim() : "";
+        const dy = item.delta_y ?? item.delta;
+        const unc = item.uncertainty;
+        if (!g || !isFiniteNumber(dy)) continue;
+        out.push({
+          targetGene: g,
+          log2FoldChange: direction === "up" ? Math.abs(dy) : -Math.abs(dy),
+          uncertainty: isFiniteNumber(unc) ? unc : 0,
+          direction,
+        });
+      }
+      return out;
+    };
+
+    const ups = parseDirection(deltaBlock.top_up, "up").slice(0, 4);
+    const downs = parseDirection(deltaBlock.top_down, "down").slice(0, 4);
+    const topShifts = [...ups, ...downs].sort(
+      (a, b) => Math.abs(b.log2FoldChange) - Math.abs(a.log2FoldChange),
+    );
+    if (topShifts.length === 0) continue;
+
+    const meanUnc =
+      average(topShifts.map((s) => s.uncertainty)) ?? 0;
+    const modelConfidence = isFiniteNumber(entry.model_confidence) ? entry.model_confidence : null;
+    const confLabel =
+      modelConfidence !== null
+        ? `Held-out target · conf ${Math.round(modelConfidence * 100)}%`
+        : "Held-out target prediction";
+
+    perturbationShifts[targetGene] = {
+      perturbation: targetGene,
+      pathway: confLabel,
+      round: roundsTotal,
+      uncertainty: meanUnc,
+      topShifts,
+    };
+
+    hotspotCandidates.push({
+      id: `ml-${targetGene.toLowerCase()}`,
+      gene: targetGene,
+      pathway: confLabel,
+      round: roundsTotal,
+      uncertainty: meanUnc,
+      ensembleSpread: meanUnc,
+      confidence: modelConfidence,
+      reason: `Measured ensemble spread (mean std ${meanUnc.toFixed(3)}${
+        modelConfidence !== null ? ` · model confidence ${Math.round(modelConfidence * 100)}%` : ""
+      }) over top predicted downstream shifts.`,
+    });
+  }
+
+  const hotspots = hotspotCandidates
+    .sort((a, b) => b.uncertainty - a.uncertainty)
+    .slice(0, 5)
+    .map((item) => ({
+      id: item.id,
+      gene: item.gene,
+      pathway: item.pathway,
+      round: item.round,
+      uncertainty: item.uncertainty,
+      ensembleSpread: item.ensembleSpread,
+      reason: item.reason,
+    }));
+
+  return { perturbationShifts, hotspots };
+}
+
 function toOracleDataset(
   oracle: OracleId,
   rawDataset: MlCoreDatasetResults,
@@ -611,6 +809,12 @@ function toOracleDataset(
   const trainCount = rawDataset.split?.train_perturbations;
   const testCount = rawDataset.split?.test_perturbations;
   const hardGate = active.hard_disqualifier_pass;
+  const batches = extractBatches(rawDataset, active);
+  const { perturbationShifts, hotspots } = extractGeneShiftsAndHotspots(rawDataset, roundsTotal);
+  const inferredBatchSize =
+    labeledCounts.length >= 2 && isFiniteNumber(labeledCounts[1]) && isFiniteNumber(labeledCounts[0])
+      ? Math.max(1, labeledCounts[1] - labeledCounts[0])
+      : 20;
 
   return {
     oracle,
@@ -620,15 +824,22 @@ function toOracleDataset(
     }`,
     metricLabel: "Perturbation discrimination score (PDS)",
     roundsTotal,
-    batchSize: 20,
+    batchSize: inferredBatchSize,
     dataOrigin: "results-json",
     sourceNote: `Measured evaluation JSON${
       isFiniteNumber(topLevelSeed) ? ` · seed ${topLevelSeed}` : ""
     }${isFiniteNumber(trainCount) ? ` · ${trainCount} train perturbations` : ""} · PDS gate ${hardGate === true ? "passed" : hardGate === false ? "failed" : "unreported"}.`,
+    acquisitionMeta: {
+      selectedConfiguration: active.selected_configuration,
+      acquisition: active.acquisition,
+      uncertaintyWeight: active.uncertainty_weight,
+      selectionRule: active.selection_rule,
+      alcAuc: asMetric(active.ALC_AUC),
+    },
     learningCurve,
-    batches: {},
-    hotspots: [],
-    perturbationShifts: {},
+    batches,
+    hotspots,
+    perturbationShifts,
   };
 }
 
@@ -714,7 +925,7 @@ async function loadRawResultsPayload(): Promise<unknown | null> {
   if (!payloadPromise) {
     payloadPromise = (async () => {
       const controller = new AbortController();
-      const timer = globalThis.setTimeout(() => controller.abort(), 2500);
+      const timer = globalThis.setTimeout(() => controller.abort(), 8000);
       try {
         const response = await fetch(resultsUrl, {
           signal: controller.signal,
