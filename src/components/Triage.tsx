@@ -36,6 +36,8 @@ import {
   type MlCoreResultsFile,
   type TriageResultsFile,
 } from "../lib/triageData";
+import { loadGenePredictions, type GenePredictionsFile } from "../lib/genePredictions";
+import VirtualCellSimulator from "./VirtualCellSimulator";
 
 const glass =
   "rounded-3xl border border-white/10 bg-white/[0.045] p-5 shadow-[0_24px_60px_-32px_rgba(0,0,0,0.8)] backdrop-blur-xl";
@@ -68,9 +70,20 @@ function SampleBadge({ isSample, label }: { isSample: boolean; label?: string })
   );
 }
 
+const EMPTY_GENE_PREDICTIONS: GenePredictionsFile = {
+  schemaVersion: "1.0",
+  status: "generating",
+  oracles: {
+    K562: { oracle: "K562", status: "generating", genes: [] },
+    RPE1: { oracle: "RPE1", status: "generating", genes: [] },
+  },
+};
+
 export default function Triage({ onOpenExplore }: { onOpenExplore: () => void }) {
   const [results, setResults] = useState<TriageResultsFile>(SAMPLE_TRIAGE_RESULTS);
   const [evaluation, setEvaluation] = useState<MlCoreResultsFile | null>(null);
+  const [genePredictions, setGenePredictions] = useState<GenePredictionsFile>(EMPTY_GENE_PREDICTIONS);
+  const [predictionsLoading, setPredictionsLoading] = useState<boolean>(true);
   const [oracle, setOracle] = useState<OracleId>("K562");
   const [round, setRound] = useState<number>(1);
   const [selectedGene, setSelectedGene] = useState<string>("MYC");
@@ -79,11 +92,13 @@ export default function Triage({ onOpenExplore }: { onOpenExplore: () => void })
 
   useEffect(() => {
     let cancelled = false;
-    void Promise.all([loadTriageResults(), loadMlCoreResults()]).then(
-      ([loadedTriage, loadedEvaluation]) => {
+    void Promise.all([loadTriageResults(), loadMlCoreResults(), loadGenePredictions()]).then(
+      ([loadedTriage, loadedEvaluation, loadedPredictions]) => {
         if (!cancelled) {
           setResults(loadedTriage);
           setEvaluation(loadedEvaluation);
+          setGenePredictions(loadedPredictions);
+          setPredictionsLoading(false);
         }
       },
     );
@@ -216,6 +231,27 @@ export default function Triage({ onOpenExplore }: { onOpenExplore: () => void })
           </div>
         </header>
 
+        {/* Stage 1 · Primary Demo: Virtual Cell Simulator */}
+        <VirtualCellSimulator
+          key={oracle}
+          oracle={oracle}
+          predictions={genePredictions.oracles[oracle]}
+          loading={predictionsLoading}
+        />
+
+        {/* Stage 2 · Active-Learning Proof & Evaluation */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+          <div>
+            <p className="text-xs font-semibold tracking-[0.18em] text-teal-300 uppercase">
+              Stage 2 · Active-Learning Proof
+            </p>
+            <p className="text-xs text-zinc-400">
+              10-round learning curve, 20-gene batch triage, hotspots, and EVAL_REPORT metrics
+            </p>
+          </div>
+          <SampleBadge isSample={isSample} />
+        </div>
+
         {/* Honest Sample Fixture Notice */}
         {isSample && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300/25 bg-amber-400/[0.08] px-4 py-3 text-xs text-amber-100">
@@ -260,7 +296,7 @@ export default function Triage({ onOpenExplore }: { onOpenExplore: () => void })
               {currentBatch.length} genes
             </p>
             <p className="mt-1 text-xs text-zinc-400 tabular-nums">
-              {roundMetric.genesEvaluated} / {dataset.roundsTotal * dataset.batchSize} cumulative perturbations
+              {roundMetric.genesEvaluated} / {finalMetric.genesEvaluated} labeled perturbations
             </p>
           </article>
 
@@ -273,34 +309,44 @@ export default function Triage({ onOpenExplore }: { onOpenExplore: () => void })
             </div>
             <div className="mt-2 flex items-baseline gap-2">
               <p className="text-3xl font-semibold tracking-tight text-teal-300 tabular-nums">
-                {roundMetric.ourModel.toFixed(2)}
+                {roundMetric.ourModel.toFixed(isSample ? 2 : 4)}
               </p>
-              <span className="text-[11px] font-medium text-amber-200 uppercase">
+              <span
+                className={`text-[11px] font-medium uppercase ${
+                  isSample ? "text-amber-200" : "text-teal-200"
+                }`}
+              >
                 {isSample ? "sample" : "measured"}
               </span>
             </div>
             <p className="mt-1 text-xs text-zinc-400 tabular-nums">
-              vs Random {roundMetric.random.toFixed(2)} · Linear {roundMetric.linear.toFixed(2)}
+              vs Random {roundMetric.random.toFixed(isSample ? 2 : 4)} · Linear{" "}
+              {roundMetric.linear.toFixed(isSample ? 2 : 4)}
             </p>
           </article>
 
           <article className={glass}>
             <div className="flex items-center justify-between text-zinc-400">
               <span className="text-xs font-medium tracking-wide uppercase">
-                Round 10 ceiling
+                Round {dataset.roundsTotal} ceiling
               </span>
               <Sparkles className="size-4 text-sky-300" />
             </div>
             <div className="mt-2 flex items-baseline gap-2">
               <p className="text-3xl font-semibold tracking-tight text-sky-300 tabular-nums">
-                {finalMetric.ourModel.toFixed(2)}
+                {finalMetric.ourModel.toFixed(isSample ? 2 : 4)}
               </p>
-              <span className="text-[11px] font-medium text-amber-200 uppercase">
+              <span
+                className={`text-[11px] font-medium uppercase ${
+                  isSample ? "text-amber-200" : "text-teal-200"
+                }`}
+              >
                 {isSample ? "sample" : "measured"}
               </span>
             </div>
             <p className="mt-1 text-xs text-zinc-400 tabular-nums">
-              +{(finalMetric.ourModel - finalMetric.linear).toFixed(2)} over Linear at 200 genes
+              {finalMetric.ourModel >= finalMetric.linear ? "+" : ""}
+              {(finalMetric.ourModel - finalMetric.linear).toFixed(isSample ? 2 : 4)} vs Ridge-Linear
             </p>
           </article>
         </section>
@@ -380,7 +426,7 @@ export default function Triage({ onOpenExplore }: { onOpenExplore: () => void })
                     tickFormatter={(v: number) => `R${v}`}
                   />
                   <YAxis
-                    domain={[0, 1]}
+                    domain={isSample ? [0, 1] : ["auto", "auto"]}
                     tick={{ fill: "#a1a1aa", fontSize: 11 }}
                   />
                   <Tooltip

@@ -548,7 +548,14 @@ function isValidTriageFile(raw: unknown): raw is TriageResultsFile {
 
 function isEvaluatedMlCoreFile(raw: unknown): raw is MlCoreResultsFile {
   if (!isRecord(raw) || raw.schema_version !== 1) return false;
-  if (raw.status !== "complete" && raw.status !== "evaluated") return false;
+  if (
+    raw.status !== "complete" &&
+    raw.status !== "evaluated" &&
+    raw.status !== "evaluating" &&
+    raw.status !== "partial"
+  ) {
+    return false;
+  }
   const datasets = raw.datasets;
   if (!isRecord(datasets)) return false;
   return ["K562_essential", "RPE1_essential"].some((key) => {
