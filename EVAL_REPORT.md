@@ -1,57 +1,57 @@
 # MED-01 CRISPRi perturbation prediction evaluation
 
-**Status: blocked before data loading.** The sandbox could not resolve
-`ndownloader.figshare.com` (`curl` exit 6 / HTTP status 000) for either requested
-file. No H5AD data were received, inspected, or scored. This report deliberately
-contains no inferred dataset shapes or fabricated metrics.
+**Status: evaluation pending.** The Replogle et al. (2022) normalized
+pseudobulk datasets are downloaded and verified. Loader fix `1048ffa` is in
+`codex/ml-core`; no evaluation has been run after that fix, so no scores or
+PDS verdict are available yet.
 
-Run the data download and evaluation outside this sandbox:
+Run from the repository root after activating the environment:
 
 ```bash
-python3 scripts/download_data.py
-python3 -m pip install -r scripts/ml_core_requirements.txt
+source .venv/bin/activate
 python3 scripts/run_ml_core.py
 ```
 
-The last command rewrites this report and `public/ml_core_results.json` with
-measured exploration and held-out scores.
+The run rewrites this report and `public/ml_core_results.json`, checkpointing
+each dataset as it completes. Failed or incomplete evaluation is reported
+without inserting scores.
 
-## Required dataset exploration
+## Dataset exploration
 
-| Dataset | H5AD shape | genes | perturbations | control rows | status |
-|---|---:|---:|---:|---:|---|
-| K562 essential | N/A | N/A | N/A | N/A | Download blocked |
-| RPE1 essential | N/A | N/A | N/A | N/A | Download blocked |
+| Dataset | Confirmed details | Evaluation status |
+|---|---|---|
+| K562 essential | Shape `(2285, 8563)`; target in `obs_names`; controls flagged by `core_control` | Pending rerun |
+| RPE1 essential | `core_control`: 113 true / 2,566 false; target in `obs_names` | Pending rerun |
 
-## Baselines and predictor
+The loader parses target symbols from `id_TARGETGENE_guide_ENSGID`, aggregates
+guide rows by target, and uses `var.gene_name` for expression feature symbols
+when present. Control pseudobulk profiles are kept individually for
+control-only variance estimates.
 
-| Model | PDS | DES | delta_pearson_degs (FDR ≤ 0.05) | MAE | Spearman ρ uncertainty vs error |
+## Metrics
+
+| Model / comparison | PDS | DES | delta_pearson_degs (FDR ≤ 0.05) | MAE | Uncertainty ρ |
 |---|---:|---:|---:|---:|---:|
 | Control (zero) | N/A | N/A | N/A | N/A | N/A |
 | Perturbation-Mean | N/A | N/A | N/A | N/A | N/A |
-| Ridge-Linear (control co-expression) | N/A | N/A | N/A | N/A | N/A |
+| Ridge-Linear | N/A | N/A | N/A | N/A | N/A |
 | Co-expression MLP deep ensemble | N/A | N/A | N/A | N/A | N/A |
+| Uniform Random (5 seeds) | N/A | N/A | N/A | N/A | N/A |
 
-The hard gate **Co-expression MLP deep ensemble PDS > Perturbation-Mean PDS** is unassessed.
-Until that comparison passes on held-out perturbation targets, the proposed
-predictor is disqualified.
+**Hard PDS gate (MLP PDS > Perturbation-Mean PDS): NOT ASSESSED.** The gate
+will be reported as PASS or FAIL only after both values are measured on the
+held-out perturbation targets.
 
-## Active learning
-
-Active learning and Uniform Random (five seeds) were not run because the data
-were unavailable. ALC-AUC, final PDS, and the linear reference are therefore
-N/A. The pipeline is configured for 10 rounds with 20 newly labeled targets
-per round and an acquisition score combining ensemble epistemic uncertainty
-with diversity in control-only co-expression features.
+Active learning is configured for 10 rounds of 20 acquisitions. Its PDS
+ALC-AUC and final metrics, and the five-seed Uniform Random comparison, remain
+N/A until the run completes.
 
 ## Method and leakage controls
 
-The source files are normalized pseudobulk H5AD files. The pipeline aggregates
-the provided replicate/GEM-group observations into perturbation pseudobulks;
-it does not recreate single-cell pseudobulk from the separate raw single-cell
-files. It selects up to 2,000 HVGs using control pseudobulk variance only,
-then splits target genes with seed 42 so no perturbation target overlaps train
-and test. Frozen prior features are PCA embeddings of gene co-expression
-correlations computed only from control pseudobulk profiles.
-
-All metrics are N/A until the Figshare download and evaluation complete.
+The fixed-seed split holds out entire target genes. The top 2,000 HVGs and
+co-expression prior features are computed from control pseudobulk profiles
+only. Baselines are Control (zero), Perturbation-Mean, and Ridge-Linear; the
+proposed predictor is a deep ensemble with per-gene ensemble spread as its
+epistemic uncertainty estimate. The oracle score combines uncertainty and
+feature-space diversity. No evaluation metrics have been inferred from the
+dataset metadata.

@@ -1,23 +1,29 @@
 {
   "schema_version": 1,
-  "status": "blocked_data_download",
+  "status": "pending_evaluation",
   "source": "Replogle et al. 2022 processed Figshare+ dataset, article 20029387",
   "seed": 42,
-  "blocker": "Sandbox DNS could not resolve ndownloader.figshare.com; no data was downloaded and no scores were computed.",
+  "note": "Dataset files and loader schema are verified; evaluation has not been rerun after loader fix 1048ffa. No scores are available.",
   "datasets": {
     "K562_essential": {
       "status": "not_evaluated",
       "source_file": "K562_essential_normalized_bulk_01.h5ad",
-      "shape": null,
+      "shape": {
+        "observations": 2285,
+        "genes": 8563
+      },
       "baselines": null,
-      "active_learning": null
+      "active_learning": null,
+      "gate_verdict": "NOT_ASSESSED"
     },
     "RPE1_essential": {
       "status": "not_evaluated",
       "source_file": "rpe1_normalized_bulk_01.h5ad",
-      "shape": null,
+      "control_rows": 113,
+      "control_false_rows": 2566,
       "baselines": null,
-      "active_learning": null
+      "active_learning": null,
+      "gate_verdict": "NOT_ASSESSED"
     }
   }
 }

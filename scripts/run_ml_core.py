@@ -480,19 +480,25 @@ def active_learning(
             uncertainty = member_predictions.std(axis=0, ddof=1).mean(axis=1)
             feature_norm = np.linalg.norm(x, axis=1, keepdims=True)
             normalized = np.divide(x, feature_norm, out=np.zeros_like(x), where=feature_norm > 1e-12)
+            # Maintain each candidate's maximum similarity as the greedy batch
+            # grows. This is equivalent to recomputing against all references
+            # on every pick, but avoids repeated candidate × labeled matrix multiplies.
+            max_similarity = (normalized[candidates] @ normalized[labeled].T).max(axis=1)
+            uncertainty_rank = stats.rankdata(uncertainty, method="average") / len(uncertainty)
             chosen: list[int] = []
             for _ in range(min(QUERIES_PER_ROUND, len(candidates))):
-                reference = labeled + chosen
-                similarities = normalized[candidates] @ normalized[reference].T
-                novelty = 1 - similarities.max(axis=1)
-                uncertainty_rank = pd.Series(uncertainty).rank(pct=True, method="average").to_numpy()
-                novelty_rank = pd.Series(novelty).rank(pct=True, method="average").to_numpy()
+                novelty = 1 - max_similarity
+                novelty_rank = stats.rankdata(novelty, method="average") / len(novelty)
                 acquisition_score = 0.5 * uncertainty_rank + 0.5 * novelty_rank
                 for local_index, selected_index in enumerate(candidates):
                     if int(selected_index) in chosen:
                         acquisition_score[local_index] = -np.inf
                 pick = int(candidates[int(np.argmax(acquisition_score))])
                 chosen.append(pick)
+                max_similarity = np.maximum(
+                    max_similarity,
+                    normalized[candidates] @ normalized[[pick]].T[:, 0],
+                )
             selected = np.asarray(chosen, dtype=int)
         labeled.extend(map(int, selected))
         pool.difference_update(map(int, selected))
@@ -572,6 +578,11 @@ def evaluate_screen(screen: ScreenData) -> dict[str, Any]:
     coexp_pds = baseline_scores["Co-expression MLP deep ensemble"]["PDS"]
     mean_pds = baseline_scores["Perturbation-Mean"]["PDS"]
     hard_gate = bool(coexp_pds is not None and mean_pds is not None and coexp_pds > mean_pds)
+    gate_verdict = (
+        "NOT_ASSESSED"
+        if coexp_pds is None or mean_pds is None
+        else "PASS" if hard_gate else "FAIL"
+    )
 
     active = active_learning(
         train_x, train_y, train_targets, test_x, test_y, test_targets,
@@ -594,6 +605,7 @@ def evaluate_screen(screen: ScreenData) -> dict[str, Any]:
         "runs": random_runs,
     }
     active["hard_disqualifier_pass"] = hard_gate
+    active["gate_verdict"] = gate_verdict
     active["gate_note"] = (
         "Co-expression MLP deep ensemble exceeds Perturbation-Mean PDS on held-out perturbations."
         if hard_gate
@@ -622,6 +634,7 @@ def evaluate_screen(screen: ScreenData) -> dict[str, Any]:
         "baselines": baseline_scores,
         "active_learning": active,
         "hard_disqualifier_pass": hard_gate,
+        "gate_verdict": gate_verdict,
     }
 
 
@@ -647,10 +660,13 @@ def write_report(results: dict[str, Any], path: Path) -> None:
         "",
         "## Dataset exploration",
     ]
+    evaluated_count = 0
     for name, data in results.get("datasets", {}).items():
         if data.get("status") != "evaluated":
-            lines.extend([f"### {name}", "", f"Blocked: {data.get('error', 'unknown error')}", ""])
+            detail = data.get("error", "Evaluation pending; no scores have been measured.")
+            lines.extend([f"### {name}", "", f"Not evaluated: {detail}", ""])
             continue
+        evaluated_count += 1
         lines.extend([
             f"### {name}",
             "",
@@ -673,10 +689,25 @@ def write_report(results: dict[str, Any], path: Path) -> None:
         random = active["uniform_random_5_seed_summary"]
         lines.extend([
             "",
-        f"Hard PDS gate (Co-expression MLP deep ensemble > Perturbation-Mean): **{'PASS' if data['hard_disqualifier_pass'] else 'FAIL'}**",
+        f"Hard PDS gate (Co-expression MLP deep ensemble > Perturbation-Mean): **{data['gate_verdict']}**",
             f"Active-learning PDS ALC-AUC: {_fmt(active['ALC_AUC'])}",
             f"Uniform Random PDS ALC-AUC (5 seeds): {_fmt(random['mean_ALC_AUC'])} ± {_fmt(random['std_ALC_AUC'])}",
             f"Active-learning final PDS: {_fmt(active['final_metrics']['PDS'])}; Uniform Random final PDS: {_fmt(random['mean_final_PDS'])} ± {_fmt(random['std_final_PDS'])}",
+            "",
+        ])
+    if evaluated_count == 0:
+        lines.extend([
+            "## Metrics",
+            "",
+            "| Model / comparison | PDS | DES | delta_pearson_degs (FDR ≤ 0.05) | MAE | Uncertainty ρ |",
+            "|---|---:|---:|---:|---:|---:|",
+            "| Control (zero) | N/A | N/A | N/A | N/A | N/A |",
+            "| Perturbation-Mean | N/A | N/A | N/A | N/A | N/A |",
+            "| Ridge-Linear | N/A | N/A | N/A | N/A | N/A |",
+            "| Co-expression MLP deep ensemble | N/A | N/A | N/A | N/A | N/A |",
+            "| Uniform Random (5 seeds) | N/A | N/A | N/A | N/A | N/A |",
+            "",
+            "**Hard PDS gate (MLP PDS > Perturbation-Mean PDS): NOT ASSESSED.**",
             "",
         ])
     lines.extend([
@@ -712,11 +743,34 @@ def main() -> int:
         "status": "evaluating",
         "source": "Replogle et al. 2022 processed Figshare+ dataset, article 20029387",
         "seed": SEED,
-        "datasets": {},
+        "datasets": {
+            name: {
+                "status": "not_evaluated",
+                "source_file": filename,
+                "shape": None,
+                "baselines": None,
+                "active_learning": None,
+                "gate_verdict": "NOT_ASSESSED",
+            }
+            for name, filename in FILES.items()
+        },
     }
+
+    def save_outputs() -> None:
+        args.json_out.parent.mkdir(parents=True, exist_ok=True)
+        args.json_out.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+        write_report(result, args.report_out)
+
+    # Replace stale reports immediately and checkpoint each completed dataset,
+    # so a later failure cannot leave older scores presented as current.
+    save_outputs()
+    current_dataset: str | None = None
     try:
         for name, filename in FILES.items():
+            current_dataset = name
             print(f"Loading {name}: {filename}", flush=True)
+            result["datasets"][name]["status"] = "loading"
+            save_outputs()
             screen = load_screen(name, args.data_dir / filename)
             print(
                 f"  shape={screen.shape}, genes={screen.shape[1]}, targets={len(screen.targets)}, "
@@ -724,18 +778,21 @@ def main() -> int:
                 flush=True,
             )
             result["datasets"][name] = evaluate_screen(screen)
+            save_outputs()
         result["status"] = "complete"
     except Exception as exc:
         result["status"] = "blocked_or_failed"
         result["error"] = f"{type(exc).__name__}: {exc}"
         print(result["error"], file=sys.stderr)
-        result["datasets"].setdefault(
-            "pending", {"status": "not_evaluated", "error": result["error"]}
-        )
+        if current_dataset is not None and result["datasets"][current_dataset].get("status") != "evaluated":
+            result["datasets"][current_dataset] = {
+                "status": "blocked",
+                "source_file": FILES[current_dataset],
+                "error": result["error"],
+                "gate_verdict": "NOT_ASSESSED",
+            }
 
-    args.json_out.parent.mkdir(parents=True, exist_ok=True)
-    args.json_out.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n", encoding="utf-8")
-    write_report(result, args.report_out)
+    save_outputs()
     print(f"Dashboard JSON: {args.json_out}")
     print(f"Evaluation report: {args.report_out}")
     return 0 if result["status"] == "complete" else 2
