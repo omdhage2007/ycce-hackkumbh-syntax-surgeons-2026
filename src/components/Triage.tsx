@@ -5,6 +5,7 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   Dna,
+  Download,
   FlaskConical,
   Layers,
   Search,
@@ -30,6 +31,7 @@ import {
   getShiftProfileForGene,
   loadMlCoreResults,
   loadTriageResults,
+  resolveEvalReportMarkdown,
   SAMPLE_TRIAGE_RESULTS,
   type AcquisitionCriterion,
   type OracleId,
@@ -90,6 +92,8 @@ export default function Triage({ onOpenExplore }: { onOpenExplore: () => void })
   const [selectedGene, setSelectedGene] = useState<string>("MYC");
   const [search, setSearch] = useState<string>("");
   const [criterionFilter, setCriterionFilter] = useState<"All" | AcquisitionCriterion>("All");
+  const [downloadingReport, setDownloadingReport] = useState<boolean>(false);
+  const [downloadNote, setDownloadNote] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -199,6 +203,30 @@ export default function Triage({ onOpenExplore }: { onOpenExplore: () => void })
   const selectGeneFromHotspot = (gene: string, targetRound: number) => {
     setRound(targetRound);
     setSelectedGene(gene);
+  };
+
+  const handleDownloadEvalReport = async () => {
+    setDownloadingReport(true);
+    setDownloadNote(null);
+    try {
+      const { markdown, source } = await resolveEvalReportMarkdown(evaluation);
+      const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
+      const blobUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = blobUrl;
+      link.download = "EVAL_REPORT.md";
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(blobUrl);
+      setDownloadNote(
+        source === "public-file"
+          ? "Downloaded EVAL_REPORT.md from /EVAL_REPORT.md"
+          : "Downloaded EVAL_REPORT.md (generated from /ml_core_results.json)",
+      );
+    } finally {
+      setDownloadingReport(false);
+    }
   };
 
   if (pageLoading) {
@@ -416,11 +444,25 @@ export default function Triage({ onOpenExplore }: { onOpenExplore: () => void })
               <p className="mt-0.5 text-xs text-zinc-400">
                 Held-out CRISPRi metrics from the exported results JSON
               </p>
+              {downloadNote && (
+                <p className="mt-1 text-[11px] text-teal-200">{downloadNote}</p>
+              )}
             </div>
-            <SampleBadge
-              isSample={!evaluationRows}
-              label={evaluationRows ? "Results JSON" : "Evaluation pending"}
-            />
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void handleDownloadEvalReport()}
+                disabled={downloadingReport}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-teal-300/35 bg-teal-400/10 px-3 py-1 text-xs font-semibold text-teal-200 transition hover:bg-teal-400/20 disabled:opacity-60"
+              >
+                <Download className="size-3.5" />
+                {downloadingReport ? "Preparing…" : "Download EVAL_REPORT"}
+              </button>
+              <SampleBadge
+                isSample={!evaluationRows}
+                label={evaluationRows ? "Results JSON" : "Evaluation pending"}
+              />
+            </div>
           </div>
           {!evaluationRows ? (
             <p className="mt-4 rounded-2xl border border-dashed border-white/15 p-5 text-center text-sm text-zinc-400">
@@ -810,7 +852,13 @@ export default function Triage({ onOpenExplore }: { onOpenExplore: () => void })
                                 {row.uncertainty.toFixed(isSample ? 2 : 3)}
                               </td>
                               <td className="px-3 py-2.5">
-                                <span className="rounded-full border border-amber-300/25 bg-amber-400/10 px-2 py-0.5 text-[10px] font-medium text-amber-200 uppercase">
+                                <span
+                                  className={`rounded-full border px-2 py-0.5 text-[10px] font-medium uppercase ${
+                                    row.status === "verified"
+                                      ? "border-teal-300/30 bg-teal-400/10 text-teal-200"
+                                      : "border-amber-300/25 bg-amber-400/10 text-amber-200"
+                                  }`}
+                                >
                                   {row.status}
                                 </span>
                               </td>

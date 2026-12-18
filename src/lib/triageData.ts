@@ -83,6 +83,7 @@ export interface MlCoreBaselineMetrics {
   PDS?: number | null;
   DES?: number | null;
   delta_pearson_degs?: number | null;
+  delta_pearson_degs_n?: number | null;
   MAE?: number | null;
   spearman_rho_uncertainty_vs_error?: number | null;
 }
@@ -90,6 +91,8 @@ export interface MlCoreBaselineMetrics {
 export interface MlCoreDatasetResults {
   status: string;
   shape?: { observations?: number; genes?: number };
+  perturbations?: number;
+  hvg_count?: number;
   split?: { train_perturbations?: number; test_perturbations?: number; seed?: number };
   baselines?: Record<string, MlCoreBaselineMetrics>;
   gene_predictions?: unknown[];
@@ -108,17 +111,25 @@ export interface MlCoreDatasetResults {
     round_batches?: unknown;
     selected_batches?: unknown;
     round_selections?: unknown;
+    deg_derivation?: { blocker?: string | null; scoreable_targets?: number | null };
     uniform_random_5_seed_summary?: {
       mean_ALC_AUC?: number | null;
+      std_ALC_AUC?: number | null;
+      mean_final_PDS?: number | null;
+      std_final_PDS?: number | null;
       runs?: Array<{ PDS_curve?: number[]; final_metrics?: MlCoreBaselineMetrics }>;
     };
     hard_disqualifier_pass?: boolean;
+    gate_verdict?: string;
+    gate_note?: string;
   };
 }
 
 export interface MlCoreResultsFile {
   schema_version: 1;
   status: string;
+  source?: string;
+  run_mode?: string;
   generatedAt?: string;
   seed?: number;
   datasets?: Partial<Record<"K562_essential" | "RPE1_essential", MlCoreDatasetResults>>;
@@ -700,8 +711,15 @@ function extractBatches(
   }
 
   if (isRecord(rawBatches)) {
-    for (const [key, rows] of Object.entries(rawBatches)) {
-      const roundNumber = Number(key);
+    for (const [key, value] of Object.entries(rawBatches)) {
+      const roundMatch = /^(?:round_?|r)?(\d+)$/i.exec(key.trim());
+      if (!roundMatch) continue;
+      const roundNumber = Number(roundMatch[1]);
+      const rows = Array.isArray(value)
+        ? value
+        : isRecord(value)
+          ? (value.genes ?? value.items ?? value.selected ?? value.rows ?? value.perturbations)
+          : null;
       if (!Number.isInteger(roundNumber) || roundNumber < 1 || !Array.isArray(rows)) continue;
       const items = rows
         .map((row, rowIndex) => parseBatchRow(row, rowIndex + 1))
@@ -988,4 +1006,146 @@ export async function loadTriageResults(): Promise<TriageResultsFile> {
   const raw = await loadRawResultsPayload();
   if (isValidTriageFile(raw)) return raw;
   return adaptMlCoreResults(raw) ?? SAMPLE_TRIAGE_RESULTS;
+}
+
+function fmtMetric(value: unknown, decimals = 4): string {
+  return isFiniteNumber(value) ? value.toFixed(decimals) : "N/A";
+}
+
+/** Generate EVAL_REPORT.md Markdown strictly from measured ml_core_results.json fields. */
+export function generateEvalReportMarkdown(results: MlCoreResultsFile | null): string {
+  if (!results || !results.datasets) {
+    return [
+      "# MED-01 CRISPRi perturbation prediction evaluation",
+      "",
+      "Evaluation status: **pending** (no evaluated `/ml_core_results.json` summary loaded).",
+      "",
+    ].join("\n");
+  }
+
+  const lines: string[] = [
+    "# MED-01 CRISPRi perturbation prediction evaluation",
+    "",
+    `Evaluation status: **${results.status || "unknown"}**`,
+  ];
+  if (results.source) lines.push(`Source: ${results.source}`);
+  if (results.run_mode || isFiniteNumber(results.seed)) {
+    lines.push(
+      `Config: mode=${results.run_mode ?? "unknown"} · seed=${isFiniteNumber(results.seed) ? results.seed : "N/A"}`,
+    );
+  }
+  lines.push("");
+
+  const orderedKeys: Array<"K562_essential" | "RPE1_essential"> = [
+    "K562_essential",
+    "RPE1_essential",
+  ];
+  const modelOrder = [
+    "Control (zero)",
+    "Perturbation-Mean",
+    "Ridge-Linear (control co-expression)",
+    "Co-expression MLP deep ensemble",
+  ];
+
+  for (const key of orderedKeys) {
+    const ds = results.datasets[key];
+    lines.push(`## ${key}`);
+    lines.push("");
+    if (!ds || ds.status !== "evaluated") {
+      lines.push(`Status: ${ds?.status ?? "not_evaluated"} (no measured scores yet).`);
+      lines.push("");
+      continue;
+    }
+
+    if (ds.shape && isFiniteNumber(ds.shape.observations) && isFiniteNumber(ds.shape.genes)) {
+      lines.push(`- Shape: ${ds.shape.observations} observations × ${ds.shape.genes} genes`);
+    }
+    if (
+      ds.split &&
+      isFiniteNumber(ds.split.train_perturbations) &&
+      isFiniteNumber(ds.split.test_perturbations)
+    ) {
+      lines.push(
+        `- Split: ${ds.split.train_perturbations} train / ${ds.split.test_perturbations} test targets`,
+      );
+    }
+    if (isFiniteNumber(ds.hvg_count)) {
+      lines.push(`- Selected HVGs: ${ds.hvg_count}`);
+    }
+    lines.push("");
+
+    lines.push("| Model | PDS ↑ | DES ↑ | delta_pearson_degs ↑ | MAE ↓ | Spearman ρ uncertainty vs error |");
+    lines.push("|---|---:|---:|---:|---:|---:|");
+    const baselines = ds.baselines ?? {};
+    for (const modelName of modelOrder) {
+      const m = baselines[modelName];
+      if (!m) continue;
+      const degN = isFiniteNumber(m.delta_pearson_degs_n)
+        ? ` (n=${m.delta_pearson_degs_n})`
+        : "";
+      lines.push(
+        `| ${modelName} | ${fmtMetric(m.PDS)} | ${fmtMetric(m.DES)} | ${fmtMetric(m.delta_pearson_degs)}${degN} | ${fmtMetric(m.MAE)} | ${fmtMetric(m.spearman_rho_uncertainty_vs_error)} |`,
+      );
+    }
+    lines.push("");
+
+    const active = ds.active_learning;
+    if (active) {
+      const verdict =
+        active.gate_verdict ??
+        (active.hard_disqualifier_pass === true
+          ? "PASS"
+          : active.hard_disqualifier_pass === false
+            ? "FAIL"
+            : "NOT_ASSESSED");
+      lines.push(`- Hard PDS gate: **${verdict}**${active.gate_note ? ` — ${active.gate_note}` : ""}`);
+      lines.push(
+        `- Best acquisition (${active.selected_configuration ?? active.acquisition ?? "unknown"}): ALC-AUC = ${fmtMetric(active.ALC_AUC, 6)}`,
+      );
+      const rand = active.uniform_random_5_seed_summary;
+      if (rand) {
+        lines.push(
+          `- Uniform Random (5 seeds): ALC-AUC = ${fmtMetric(rand.mean_ALC_AUC, 6)} ± ${fmtMetric(rand.std_ALC_AUC, 6)} · final PDS = ${fmtMetric(rand.mean_final_PDS, 4)} ± ${fmtMetric(rand.std_final_PDS, 4)}`,
+        );
+      }
+      if (active.final_metrics && isFiniteNumber(active.final_metrics.PDS)) {
+        lines.push(`- Active-learning final PDS: ${fmtMetric(active.final_metrics.PDS, 4)}`);
+      }
+      if (active.selection_rule) lines.push(`- Selection rule: ${active.selection_rule}`);
+      if (active.deg_derivation?.blocker) {
+        lines.push(`- DEG derivation note: ${active.deg_derivation.blocker}`);
+      }
+      lines.push("");
+    }
+  }
+
+  return lines.join("\n");
+}
+
+/** Fetch `/EVAL_REPORT.md` when served in `public/`, otherwise synthesize from `ml_core_results.json`. */
+export async function resolveEvalReportMarkdown(
+  results: MlCoreResultsFile | null,
+  url = "/EVAL_REPORT.md",
+): Promise<{ markdown: string; source: "public-file" | "generated-summary" }> {
+  const controller = new AbortController();
+  const timer = globalThis.setTimeout(() => controller.abort(), 3000);
+  try {
+    const response = await fetch(url, {
+      signal: controller.signal,
+      headers: { Accept: "text/markdown, text/plain" },
+    });
+    const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
+    if (response.ok && !contentType.includes("text/html")) {
+      const text = await response.text();
+      const trimmed = text.trimStart().toLowerCase();
+      if (text.trim().length > 0 && !trimmed.startsWith("<!doctype") && !trimmed.startsWith("<html")) {
+        return { markdown: text, source: "public-file" };
+      }
+    }
+  } catch {
+    // Fall back to summary generation from ml_core_results.json
+  } finally {
+    globalThis.clearTimeout(timer);
+  }
+  return { markdown: generateEvalReportMarkdown(results), source: "generated-summary" };
 }
