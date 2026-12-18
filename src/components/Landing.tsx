@@ -113,8 +113,8 @@ export default function Landing({ onLogin, onScience }: { onLogin: () => void; o
               hotspots and top gene shifts, or step into the secondary 3D Explore Lab.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
-              <button onClick={onLogin} aria-label="Open Triage UI and sign in" className="inline-flex items-center gap-2 rounded-full bg-zinc-900 px-6 py-3 text-sm font-semibold text-white transition hover:bg-zinc-800">
-                Open Triage UI <ArrowRight className="size-4" />
+              <button onClick={onLogin} aria-label="Open Judge Demo Triage UI" className="inline-flex items-center gap-2 rounded-full bg-zinc-900 px-6 py-3 text-sm font-semibold text-white transition hover:bg-zinc-800">
+              Judge Demo <ArrowRight className="size-4" />
               </button>
               <button onClick={onScience} aria-label="Read about the science behind CellScope" className="inline-flex items-center gap-2 rounded-full border border-zinc-300 bg-white px-6 py-3 text-sm font-semibold text-zinc-900 transition hover:border-zinc-400">
                 The science
@@ -192,11 +192,11 @@ export default function Landing({ onLogin, onScience }: { onLogin: () => void; o
         <div className="mt-14 rounded-[2rem] bg-[#07110f] p-10 text-center text-zinc-100">
           <h2 className="font-serif text-3xl tracking-tight">Ready to run the cell flight simulator?</h2>
           <p className="mx-auto mt-3 max-w-lg text-sm leading-relaxed text-zinc-400">
-            Sign in with the demo account to open the CRISPRi Biologist Triage UI, swap between
-            K562 and RPE1 oracles, or visit the secondary 3D Explore Lab.
+            Open the CRISPRi Biologist Triage UI directly, choose K562 or RPE1, and run a fresh-seed
+            blind evaluation loop without demo credentials.
           </p>
-          <button onClick={onLogin} aria-label="Sign in to Triage UI" className="mt-7 inline-flex items-center gap-2 rounded-full bg-teal-400 px-6 py-3 text-sm font-semibold text-teal-950 transition hover:bg-teal-300">
-            Sign in to Triage UI <ArrowRight className="size-4" />
+          <button onClick={onLogin} aria-label="Open Judge Demo Triage UI" className="mt-7 inline-flex items-center gap-2 rounded-full bg-teal-400 px-6 py-3 text-sm font-semibold text-teal-950 transition hover:bg-teal-300">
+            Open Judge Demo <ArrowRight className="size-4" />
           </button>
         </div>
       </section>

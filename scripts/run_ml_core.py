@@ -573,6 +573,18 @@ def score_predictions(
     if uncertainty is not None and np.std(uncertainty) > 0 and np.std(error) > 0:
         value = stats.spearmanr(uncertainty.ravel(), error.ravel()).statistic
         rho = float(value) if np.isfinite(value) else None
+    calibration_bins = []
+    if uncertainty is not None and uncertainty.size:
+        uflat, eflat = uncertainty.ravel(), error.ravel()
+        edges = np.unique(np.quantile(uflat, np.linspace(0, 1, 11)))
+        for index in range(max(0, len(edges) - 1)):
+            mask = (uflat >= edges[index]) & (uflat <= edges[index + 1] if index == len(edges) - 2 else uflat < edges[index + 1])
+            if mask.any():
+                calibration_bins.append({
+                    "bin": index + 1, "n": int(mask.sum()),
+                    "mean_uncertainty": float(uflat[mask].mean()),
+                    "mean_absolute_error": float(eflat[mask].mean()),
+                })
 
     def finite_mean(values):
         values = np.asarray(values, dtype=float)
@@ -586,6 +598,7 @@ def score_predictions(
         "delta_pearson_degs_n": len(pearsons),
         "MAE": float(error.mean()),
         "spearman_rho_uncertainty_vs_error": rho,
+        "calibration_bins": calibration_bins,
         "scoreable_DEG_targets": int(np.isfinite(des_scores).sum()),
     }
 
@@ -652,6 +665,8 @@ def active_learning(
     acquisition: str,
     config: ModelConfig,
     uncertainty_weight: float = 0.5,
+    progress_callback=None,
+    cancel_event=None,
 ) -> dict[str, Any]:
     run_label = f"{acquisition} seed={seed}"
     run_started = time.perf_counter()
@@ -700,15 +715,25 @@ def active_learning(
     final_prediction = None
     final_uncertainty = None
     for round_index in range(N_ACTIVE_ROUNDS + 1):
+        if cancel_event is not None and cancel_event.is_set():
+            raise InterruptedError("Live oracle run cancelled")
+        if progress_callback is not None:
+            progress_callback({"stage": "training" if round_index == 0 else "retraining", "round": round_index, "labeled": len(labeled)})
         models, prediction, uncertainty = evaluate_current(round_index, seed + round_index * 1009)
+        if progress_callback is not None:
+            progress_callback({"stage": "evaluating", "round": round_index, "labeled": len(labeled), "PDS": curve_pds[-1]})
         if round_index == N_ACTIVE_ROUNDS:
             final_prediction = prediction
             final_uncertainty = uncertainty
             break
         candidates = np.array(sorted(pool), dtype=int)
+        if progress_callback is not None:
+            progress_callback({"stage": "selecting", "round": round_index + 1, "labeled": len(labeled)})
         if acquisition == "uniform":
             selected = rng.choice(candidates, size=min(QUERIES_PER_ROUND, len(candidates)), replace=False)
             selected_uncertainty = [None] * len(selected)
+            selected_diversity = [None] * len(selected)
+            selected_scores = [None] * len(selected)
             reason = "uniform random acquisition"
         else:
             candidate_models = models
@@ -726,6 +751,8 @@ def active_learning(
             uncertainty_rank = stats.rankdata(uncertainty, method="average") / len(uncertainty)
             chosen: list[int] = []
             chosen_uncertainties: list[float] = []
+            chosen_diversities: list[float] = []
+            chosen_scores: list[float] = []
             for _ in range(min(QUERIES_PER_ROUND, len(candidates))):
                 novelty = 1 - max_similarity
                 novelty_rank = stats.rankdata(novelty, method="average") / len(novelty)
@@ -737,12 +764,16 @@ def active_learning(
                 pick = int(candidates[pick_local_index])
                 chosen.append(pick)
                 chosen_uncertainties.append(float(uncertainty[pick_local_index]))
+                chosen_diversities.append(float(novelty[pick_local_index]))
+                chosen_scores.append(float(acquisition_score[pick_local_index]))
                 max_similarity = np.maximum(
                     max_similarity,
                     normalized[candidates] @ normalized[[pick]].T[:, 0],
                 )
             selected = np.asarray(chosen, dtype=int)
             selected_uncertainty = chosen_uncertainties
+            selected_diversity = chosen_diversities
+            selected_scores = chosen_scores
             if uncertainty_weight == 1:
                 reason = "highest ensemble uncertainty rank"
             elif uncertainty_weight == 0:
@@ -759,13 +790,17 @@ def active_learning(
                 {
                     "gene": targets[int(target_index)],
                     "uncertainty": uncertainty_value,
+                    "diversity_score": diversity_value,
+                    "acquisition_score": score_value,
                     "reason": reason,
                 }
-                for target_index, uncertainty_value in zip(selected, selected_uncertainty)
+                for target_index, uncertainty_value, diversity_value, score_value in zip(selected, selected_uncertainty, selected_diversity, selected_scores)
             ],
         })
         labeled.extend(map(int, selected))
         pool.difference_update(map(int, selected))
+        if progress_callback is not None:
+            progress_callback({"stage": "revealing", "round": round_index + 1, "labeled": len(labeled), "batch": batches[-1]})
 
     x_axis = np.asarray(curve_counts, dtype=float) / len(x)
     y_axis = np.asarray(curve_pds, dtype=float)
@@ -797,6 +832,7 @@ def active_learning(
         "ALC_AUC": auc,
         "final_metrics": final_metrics,
         "batches": batches,
+        "initial_indices": list(map(int, initial)),
     }
 
 

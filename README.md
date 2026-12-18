@@ -99,6 +99,16 @@ uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000
 
 See [backend/README.md](backend/README.md) for endpoint details and CORS configuration.
 
+The Triage page also includes **Live Oracle Test**, which invokes `POST /live-runs`, polls the returned run ID, and displays only selected acquisition batches plus blind-test aggregate metrics. To enable it locally, start the API above and set `VITE_ORACLE_API_URL=http://localhost:8000` before `npm run dev`. A standalone Vercel static deployment cannot execute the model: deploy the FastAPI service with both source H5AD files, configure `VITE_ORACLE_API_URL` at frontend build time, and configure API `CORS_ORIGINS`. The live button reports API/data failures rather than substituting replay values.
+
+Exact live command (after downloading data and installing `backend/requirements.txt`):
+
+```bash
+CELL_DATA_DIR=data/replogle_2022 uvicorn backend.main:app --host 0.0.0.0 --port 8000
+```
+
+Then open Triage → **Live Oracle Test**, choose K562 or RPE1, enter a seed, and select **Run 10-Round Live Loop**. `POST /live-runs` returns a run ID; `GET /live-runs/{run_id}` is the progress/result route. The current live backend uses a two-member fast ensemble and blend acquisition; the 20-seed ablation/selection validation and multi-seed summary remain pending and are not represented as completed evidence.
+
 ---
 
 ## Datasets, Baselines & Measured Status

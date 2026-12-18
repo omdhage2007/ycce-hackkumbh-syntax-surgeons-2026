@@ -188,18 +188,19 @@ export default function VirtualCellSimulator({
             <span className="text-zinc-500">· {oracle} CRISPRi knockdown</span>
           </h2>
           <p className="mt-1 text-xs text-zinc-400">
-            Pick any target gene in {oracle}, switch it OFF, and inspect predicted top up/down
+            Pick a saved target gene in {oracle}, switch it OFF, and inspect precomputed top up/down
             transcriptional shifts from{" "}
             <code className="rounded bg-black/30 px-1.5 py-0.5 text-zinc-300">
               /gene_predictions.json
             </code>
             .
           </p>
+          <p className="mt-1 text-xs text-zinc-500">The exported simulator shows up to 200 saved targets; the separate fresh blind test contains 412 K562 or 479 RPE1 targets. Those are a display subset and evaluation split, respectively.</p>
         </div>
 
         {isReady && (
           <span className="rounded-full border border-white/10 bg-black/30 px-3 py-1 text-xs text-zinc-300 tabular-nums">
-            {genes.length} {oracle} genes indexed
+            {genes.length} saved prediction examples
           </span>
         )}
       </div>

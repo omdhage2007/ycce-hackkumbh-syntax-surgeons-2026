@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Activity, BarChart3, Biohazard, BookOpen, Compass, Dna, Home, LogIn, LogOut, FlaskConical, HeartPulse, Pause, Play,
+  Activity, Biohazard, Dna, Home, LogIn, LogOut, FlaskConical, HeartPulse, Pause, Play,
   RotateCcw, ShieldPlus, Sparkles, Syringe, Zap,
 } from "lucide-react";
 import {
@@ -119,8 +119,8 @@ export default function App() {
   }, ...prev].slice(0, 8));
 
   const go = (p: typeof page) => {
-    if ((p === "triage" || p === "lab" || p === "analytics") && !user) {
-      const label = p === "triage" ? "triage dashboard." : p === "lab" ? "Explore lab." : "analytics.";
+    if ((p === "lab" || p === "analytics") && !user) {
+      const label = p === "lab" ? "Explore lab." : "analytics.";
       setNotice("Sign in first to open the " + label);
       setPage("login");
       return;
@@ -151,7 +151,7 @@ export default function App() {
       </button>
       <div className="flex flex-wrap items-center gap-2">
         <div className={`flex items-center gap-1 rounded-full border p-1 ${light ? "border-zinc-200 bg-white" : "border-white/10 bg-white/[0.04]"}`}>
-          {([["landing", Home, "Home"], ["triage", Dna, "Triage UI"], ["lab", Compass, "Explore Lab"], ["analytics", BarChart3, "Analytics"], ["science", BookOpen, "Science"]] as const).map(([p, Icon, label]) => (
+          {([["landing", Home, "Home"], ["triage", Dna, "Triage UI"]] as const).map(([p, Icon, label]) => (
             <button key={p} onClick={() => go(p)}
               className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-medium transition sm:px-3.5 sm:text-sm ${page === p ? "bg-teal-400 text-teal-950" : light ? "text-zinc-600 hover:text-zinc-950" : "text-zinc-400 hover:text-white"}`}>
               <Icon className="size-4" /><span className="hidden sm:inline">{label}</span>
@@ -173,8 +173,8 @@ export default function App() {
     </nav>
   );
 
-  if (page === "landing") return (<div className="min-h-screen bg-[#f7f8f5] font-sans">{nav}<Suspense fallback={<RouteLoadingFallback />}><Landing onLogin={() => go(user ? "triage" : "login")} onScience={() => go("science")} /></Suspense></div>);
-  if (page === "triage") return (<div className="min-h-screen bg-[#07110f] font-sans">{nav}<Suspense fallback={<RouteLoadingFallback />}><Triage onOpenExplore={() => go("lab")} /></Suspense></div>);
+  if (page === "landing") return (<div className="min-h-screen bg-[#f7f8f5] font-sans">{nav}<Suspense fallback={<RouteLoadingFallback />}><Landing onLogin={() => go("triage")} onScience={() => go("science")} /></Suspense></div>);
+  if (page === "triage") return (<div className="min-h-screen bg-[#07110f] font-sans">{nav}<Suspense fallback={<RouteLoadingFallback />}><Triage /></Suspense></div>);
   if (page === "science") return (<div className="min-h-screen bg-[#f7f8f5] font-sans">{nav}<Suspense fallback={<RouteLoadingFallback />}><Science onLogin={() => go(user ? "triage" : "login")} /></Suspense></div>);
   if (page === "login") return (<div className="min-h-screen bg-[#f7f8f5] font-sans">{nav}<Suspense fallback={<RouteLoadingFallback />}><Login notice={notice} onLogin={handleLogin} onBack={() => go("landing")} /></Suspense></div>);
   if (page === "analytics") return (<div className="min-h-screen bg-[#07110f] font-sans">{nav}<Suspense fallback={<RouteLoadingFallback />}><Analytics run={run} saved={saved} onSave={saveRun} onOpenLab={() => go("lab")} /></Suspense></div>);
