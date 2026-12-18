@@ -1,4 +1,5 @@
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, ExternalLink } from "lucide-react";
+import { substanceSources } from "../lib/substanceSources";
 import { SUBSTANCES } from "../lib/simulation";
 
 const FAQS = [
@@ -60,6 +61,36 @@ export default function Science({ onLogin }: { onLogin: () => void }) {
               ))}
             </tbody>
           </table>
+        </div>
+
+
+        <h2 className="mt-14 font-serif text-3xl tracking-tight">Anchored to published data</h2>
+        <p className="mt-2 max-w-3xl text-sm leading-relaxed text-zinc-500">
+          Three of four substances are anchored to published dose–response data. Where no real
+          EC50 exists, we label the curve illustrative instead of inventing a number.
+        </p>
+        <div className="mt-5 space-y-3">
+          {substanceSources.map((s) => (
+            <article key={s.substance + s.claim} className="flex flex-wrap items-start justify-between gap-3 rounded-3xl border border-zinc-200 bg-white p-5">
+              <div className="min-w-0 max-w-2xl">
+                <p className="flex flex-wrap items-center gap-2 font-medium">
+                  {s.substance}
+                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${s.status === "sourced" ? "bg-teal-50 text-teal-800" : "bg-amber-50 text-amber-800"}`}>
+                    {s.status === "sourced" ? "Sourced" : "Illustrative"}
+                  </span>
+                </p>
+                <p className="mt-1 text-sm leading-relaxed text-zinc-600">{s.claim}</p>
+              </div>
+              {s.url ? (
+                <a href={s.url} target="_blank" rel="noreferrer"
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-zinc-300 px-3.5 py-1.5 text-xs font-semibold text-zinc-800 transition hover:border-teal-600 hover:text-teal-800">
+                  {s.source} <ExternalLink className="size-3.5" />
+                </a>
+              ) : (
+                <span className="shrink-0 rounded-full border border-zinc-200 px-3.5 py-1.5 text-xs font-medium text-zinc-500">{s.source}</span>
+              )}
+            </article>
+          ))}
         </div>
 
         <h2 className="mt-14 font-serif text-3xl tracking-tight">Architecture</h2>
