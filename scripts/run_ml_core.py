@@ -90,25 +90,57 @@ def is_control(label: str) -> bool:
     return value.lower() in CONTROL_EXACT or bool(CONTROL_RE.search(value))
 
 
-def infer_target_column(obs: pd.DataFrame) -> tuple[str, pd.Series]:
+def infer_target_column(
+    obs: pd.DataFrame, obs_names: pd.Index
+) -> tuple[str, pd.Series]:
+    # Replogle's normalized pseudobulk files encode identity in the row name:
+    # <id>_<TARGETGENE>_<guide>_<ENSGID>. Parse this before inspecting obs,
+    # because the target is not a dedicated obs column in these files.
+    parsed_names = pd.Series(
+        [str(name).split("_")[1] if len(str(name).split("_")) >= 4 else "" for name in obs_names],
+        index=obs.index,
+        dtype="string",
+    )
+    if (parsed_names != "").all():
+        return "obs_names[target_gene]", parsed_names
+
     candidates = []
     for column in obs.columns:
-        values = obs[column].fillna("").astype(str)
+        # Cast before filling so categorical obs columns do not emit pandas' warning.
+        values = obs[column].astype("string").fillna("")
         unique = values.nunique()
-        controls = int(values.map(is_control).sum())
-        if controls == 0 or unique < 2:
+        if unique < 2:
             continue
         priority = TARGET_COLUMNS.index(column.lower()) if column.lower() in TARGET_COLUMNS else len(TARGET_COLUMNS)
-        # Prefer known schema names, then metadata with more distinct perturbation labels.
+        # Prefer known target fields, then metadata with more distinct labels.
         candidates.append((priority, -unique, column, values))
     if not candidates:
         raise DataSchemaError(
-            "Could not identify a perturbation column containing non-targeting controls. "
-            f"obs columns: {list(obs.columns)}"
+            "Could not identify target genes in obs_names or obs columns. "
+            f"obs_names head: {list(obs_names[:5])}; obs columns: {list(obs.columns)}"
         )
     candidates.sort(key=lambda item: (item[0], item[1]))
     _, _, column, values = candidates[0]
     return column, values
+
+
+def infer_control_mask(obs: pd.DataFrame, obs_names: pd.Index) -> tuple[np.ndarray, int, int]:
+    """Use the dataset's core_control flag, with row-name detection as fallback."""
+    flag_count = 0
+    if "core_control" in obs.columns:
+        flag = obs["core_control"]
+        if pd.api.types.is_bool_dtype(flag.dtype):
+            control_mask = flag.fillna(False).to_numpy(dtype=bool)
+        else:
+            control_mask = flag.astype("string").str.strip().str.lower().isin(
+                {"true", "1", "yes", "y"}
+            ).to_numpy(dtype=bool)
+        flag_count = int(control_mask.sum())
+        if flag_count:
+            return control_mask, flag_count, 0
+
+    fallback_mask = pd.Series(obs_names, dtype="string").map(is_control).to_numpy(dtype=bool)
+    return fallback_mask, flag_count, int(fallback_mask.sum())
 
 
 def infer_batch_column(obs: pd.DataFrame, target_column: str) -> str | None:
@@ -128,14 +160,28 @@ def load_screen(name: str, path: Path) -> ScreenData:
         raise FileNotFoundError(f"Missing {path}. Run: python3 scripts/download_data.py")
     adata = ad.read_h5ad(path)
     adata.var_names_make_unique()
+    print(f"  schema shape={adata.shape}", flush=True)
+    print(f"  obs_names head={list(adata.obs_names[:5])}", flush=True)
+    print(f"  var_names head={list(adata.var_names[:5])}", flush=True)
+    print(f"  var columns={list(adata.var.columns)}", flush=True)
+    if "gene_name" in adata.var.columns:
+        print(f"  var gene_name head={list(adata.var['gene_name'].head(5))}", flush=True)
+    print(f"  uns keys={list(adata.uns.keys())}", flush=True)
     matrix = _to_dense(adata.X)
     obs = adata.obs.copy()
-    target_column, targets_series = infer_target_column(obs)
+    target_column, targets_series = infer_target_column(obs, adata.obs_names)
     batch_column = infer_batch_column(obs, target_column)
     batch_values = obs[batch_column].map(_key) if batch_column else pd.Series("__all__", index=obs.index)
-    control_mask = targets_series.map(is_control).to_numpy()
+    control_mask, flagged_controls, fallback_controls = infer_control_mask(obs, adata.obs_names)
+    print(
+        f"  controls core_control=True={flagged_controls}, obs_names fallback={fallback_controls}",
+        flush=True,
+    )
     if not control_mask.any():
-        raise DataSchemaError(f"No control observations found in {path.name}.")
+        raise DataSchemaError(
+            f"No controls found in {path.name}; core_control=True={flagged_controls}, "
+            f"obs_names fallback={fallback_controls}."
+        )
 
     control_by_batch: dict[str, np.ndarray] = {}
     for batch in sorted(set(batch_values[control_mask])):
@@ -169,7 +215,15 @@ def load_screen(name: str, path: Path) -> ScreenData:
             "need at least 20 to hold out perturbations safely."
         )
 
-    genes = [str(gene).upper() for gene in adata.var_names]
+    if "gene_name" in adata.var.columns:
+        genes = [
+            str(symbol).upper()
+            if pd.notna(symbol) and str(symbol).strip()
+            else str(gene_id).upper()
+            for symbol, gene_id in zip(adata.var["gene_name"], adata.var_names)
+        ]
+    else:
+        genes = [str(gene).upper() for gene in adata.var_names]
     return ScreenData(
         name=name,
         shape=tuple(map(int, adata.shape)),
@@ -177,7 +231,10 @@ def load_screen(name: str, path: Path) -> ScreenData:
         targets=sorted(delta_by_target),
         delta_by_target=delta_by_target,
         replicate_deltas=replicate_deltas,
-        control_profiles=np.stack(list(control_by_batch.values())).astype(np.float32),
+        # Each row in these files is already a normalized pseudobulk profile.
+        # Keep control pseudobulks individually so control-only variance and
+        # co-expression estimates have replicates even when no batch column exists.
+        control_profiles=matrix[control_mask].astype(np.float32, copy=False),
         control_rows=int(control_mask.sum()),
         target_column=target_column,
         batch_column=batch_column,
