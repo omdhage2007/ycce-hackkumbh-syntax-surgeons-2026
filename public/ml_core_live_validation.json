@@ -1,0 +1,956 @@
+{
+  "status": "measured_live_runs",
+  "source": "scripts/run_ml_core.py via backend live API",
+  "runs": [
+    {
+      "oracle": "K562",
+      "seed": 1,
+      "runtime_seconds": 37.086240184995404,
+      "split": {
+        "train_pool": 1646,
+        "blind_test": 412,
+        "overlap": 0
+      },
+      "initial_labelled": 165,
+      "incremental_training_updates": 10,
+      "update_epochs_per_batch": 5,
+      "model_config": {
+        "ensemble_members": 2,
+        "hidden_layer_sizes": [
+          24,
+          12
+        ],
+        "max_iter": 20
+      },
+      "ridge_blend_alpha": 0.5,
+      "acquisition_policy": "uncertainty_only",
+      "stage1_PDS": 0.5012756005952803,
+      "control_PDS": 0.5005078780147876,
+      "perturbation_mean_PDS": 0.5006259891810172,
+      "ridge_PDS": 0.508061087095174,
+      "active_ALC_AUC": 0.06213397198896821,
+      "random_ALC_AUC": 0.061767798671064245,
+      "ALC_margin": 0.00036617331790396446,
+      "round10_PDS": 0.5223407270923394,
+      "spearman_rho": 0.10402871240320512,
+      "MAE": 0.1273391186688293,
+      "DES": null,
+      "delta_pearson_degs": null,
+      "deg_blocker": "No batch/replicate column is present in the source h5ad, so each perturbation has one pseudobulk delta. FDR<=0.05 cannot be estimated from n=1; no scoreable DEG targets.",
+      "calibration_bins": [
+        {
+          "bin": 1,
+          "n": 30787,
+          "mean_uncertainty": 0.1182160271687836,
+          "mean_absolute_error": 0.10941739484592061
+        },
+        {
+          "bin": 2,
+          "n": 88119,
+          "mean_uncertainty": 0.1199801008475997,
+          "mean_absolute_error": 0.1107939967208024
+        },
+        {
+          "bin": 3,
+          "n": 100862,
+          "mean_uncertainty": 0.1244463046851744,
+          "mean_absolute_error": 0.11361453802989653
+        },
+        {
+          "bin": 4,
+          "n": 28565,
+          "mean_uncertainty": 0.12648233140169032,
+          "mean_absolute_error": 0.11587725849927528
+        },
+        {
+          "bin": 5,
+          "n": 160282,
+          "mean_uncertainty": 0.1297701314731966,
+          "mean_absolute_error": 0.11993361997150878
+        },
+        {
+          "bin": 6,
+          "n": 34029,
+          "mean_uncertainty": 0.1344583161439537,
+          "mean_absolute_error": 0.12329025050391484
+        },
+        {
+          "bin": 7,
+          "n": 129247,
+          "mean_uncertainty": 0.13658912495102998,
+          "mean_absolute_error": 0.1253902508812179
+        },
+        {
+          "bin": 8,
+          "n": 20374,
+          "mean_uncertainty": 0.1446147998083044,
+          "mean_absolute_error": 0.12819614637972251
+        },
+        {
+          "bin": 9,
+          "n": 147325,
+          "mean_uncertainty": 0.14962562296499596,
+          "mean_absolute_error": 0.1345397734021269
+        },
+        {
+          "bin": 10,
+          "n": 84410,
+          "mean_uncertainty": 0.1908941926902266,
+          "mean_absolute_error": 0.1773299639619205
+        }
+      ],
+      "acquisition_pool": 1481
+    },
+    {
+      "oracle": "K562",
+      "seed": 7,
+      "runtime_seconds": 29.690550229999644,
+      "split": {
+        "train_pool": 1646,
+        "blind_test": 412,
+        "overlap": 0
+      },
+      "initial_labelled": 165,
+      "incremental_training_updates": 10,
+      "update_epochs_per_batch": 5,
+      "model_config": {
+        "ensemble_members": 2,
+        "hidden_layer_sizes": [
+          24,
+          12
+        ],
+        "max_iter": 20
+      },
+      "ridge_blend_alpha": 0.0,
+      "acquisition_policy": "uncertainty_only",
+      "stage1_PDS": 0.5132697895259017,
+      "control_PDS": 0.5004960668981646,
+      "perturbation_mean_PDS": 0.5005728391562139,
+      "ridge_PDS": 0.5143091677887228,
+      "active_ALC_AUC": 0.06330568355237286,
+      "random_ALC_AUC": 0.0628279289079275,
+      "ALC_margin": 0.0004777546444453551,
+      "round10_PDS": 0.5207639430231734,
+      "spearman_rho": 0.10068465840735356,
+      "MAE": 0.1390306615649268,
+      "DES": null,
+      "delta_pearson_degs": null,
+      "deg_blocker": "No batch/replicate column is present in the source h5ad, so each perturbation has one pseudobulk delta. FDR<=0.05 cannot be estimated from n=1; no scoreable DEG targets.",
+      "calibration_bins": [
+        {
+          "bin": 1,
+          "n": 1307,
+          "mean_uncertainty": 0.10989444818199277,
+          "mean_absolute_error": 0.11824285488661726
+        },
+        {
+          "bin": 2,
+          "n": 158414,
+          "mean_uncertainty": 0.12211913846612367,
+          "mean_absolute_error": 0.1192798178596775
+        },
+        {
+          "bin": 3,
+          "n": 83357,
+          "mean_uncertainty": 0.12800447612801652,
+          "mean_absolute_error": 0.1274474879261655
+        },
+        {
+          "bin": 4,
+          "n": 47028,
+          "mean_uncertainty": 0.13450038004307638,
+          "mean_absolute_error": 0.13146588544868318
+        },
+        {
+          "bin": 5,
+          "n": 104194,
+          "mean_uncertainty": 0.14172412099267936,
+          "mean_absolute_error": 0.13338787033582938
+        },
+        {
+          "bin": 6,
+          "n": 86874,
+          "mean_uncertainty": 0.14644871638323811,
+          "mean_absolute_error": 0.13478695318740028
+        },
+        {
+          "bin": 7,
+          "n": 253497,
+          "mean_uncertainty": 0.1533971779207068,
+          "mean_absolute_error": 0.14254688782681646
+        },
+        {
+          "bin": 8,
+          "n": 89329,
+          "mean_uncertainty": 0.18503068107042137,
+          "mean_absolute_error": 0.18988239858713019
+        }
+      ],
+      "acquisition_pool": 1481
+    },
+    {
+      "oracle": "K562",
+      "seed": 42,
+      "runtime_seconds": 23.977047102998768,
+      "split": {
+        "train_pool": 1646,
+        "blind_test": 412,
+        "overlap": 0
+      },
+      "initial_labelled": 165,
+      "incremental_training_updates": 10,
+      "update_epochs_per_batch": 5,
+      "model_config": {
+        "ensemble_members": 2,
+        "hidden_layer_sizes": [
+          24,
+          12
+        ],
+        "max_iter": 20
+      },
+      "ridge_blend_alpha": 0.0,
+      "acquisition_policy": "uncertainty_only",
+      "stage1_PDS": 0.5087697540925519,
+      "control_PDS": 0.5004370113150497,
+      "perturbation_mean_PDS": 0.5006614225308861,
+      "ridge_PDS": 0.5094193655068151,
+      "active_ALC_AUC": 0.06240438628419085,
+      "random_ALC_AUC": 0.06235422850460729,
+      "ALC_margin": 5.015777958355949e-05,
+      "round10_PDS": 0.509407554390192,
+      "spearman_rho": 0.10104809798269995,
+      "MAE": 0.13872988677852102,
+      "DES": null,
+      "delta_pearson_degs": null,
+      "deg_blocker": "No batch/replicate column is present in the source h5ad, so each perturbation has one pseudobulk delta. FDR<=0.05 cannot be estimated from n=1; no scoreable DEG targets.",
+      "calibration_bins": [
+        {
+          "bin": 1,
+          "n": 12115,
+          "mean_uncertainty": 0.12540334632140554,
+          "mean_absolute_error": 0.11755704226121344
+        },
+        {
+          "bin": 2,
+          "n": 227695,
+          "mean_uncertainty": 0.12881674075654503,
+          "mean_absolute_error": 0.12203173277221176
+        },
+        {
+          "bin": 3,
+          "n": 238877,
+          "mean_uncertainty": 0.13346923794167093,
+          "mean_absolute_error": 0.13461948059849477
+        },
+        {
+          "bin": 4,
+          "n": 34576,
+          "mean_uncertainty": 0.13698134613702642,
+          "mean_absolute_error": 0.13622772575438374
+        },
+        {
+          "bin": 5,
+          "n": 104204,
+          "mean_uncertainty": 0.14045808910061425,
+          "mean_absolute_error": 0.13926835666248466
+        },
+        {
+          "bin": 6,
+          "n": 67183,
+          "mean_uncertainty": 0.14098213545991253,
+          "mean_absolute_error": 0.14342283105667675
+        },
+        {
+          "bin": 7,
+          "n": 139350,
+          "mean_uncertainty": 0.15633743133138575,
+          "mean_absolute_error": 0.17285686642116632
+        }
+      ],
+      "acquisition_pool": 1481
+    },
+    {
+      "oracle": "K562",
+      "seed": 123,
+      "runtime_seconds": 23.31688822599972,
+      "split": {
+        "train_pool": 1646,
+        "blind_test": 412,
+        "overlap": 0
+      },
+      "initial_labelled": 165,
+      "incremental_training_updates": 10,
+      "update_epochs_per_batch": 5,
+      "model_config": {
+        "ensemble_members": 2,
+        "hidden_layer_sizes": [
+          24,
+          12
+        ],
+        "max_iter": 20
+      },
+      "ridge_blend_alpha": 0.0,
+      "acquisition_policy": "uncertainty_only",
+      "stage1_PDS": 0.5149351569697399,
+      "control_PDS": 0.5004901613398531,
+      "perturbation_mean_PDS": 0.5005137835730991,
+      "ridge_PDS": 0.5136713674910827,
+      "active_ALC_AUC": 0.06294582480471689,
+      "random_ALC_AUC": 0.06296835633946544,
+      "ALC_margin": -2.253153474855718e-05,
+      "round10_PDS": 0.5168898967708407,
+      "spearman_rho": 0.09151722823064878,
+      "MAE": 0.14295419415760374,
+      "DES": null,
+      "delta_pearson_degs": null,
+      "deg_blocker": "No batch/replicate column is present in the source h5ad, so each perturbation has one pseudobulk delta. FDR<=0.05 cannot be estimated from n=1; no scoreable DEG targets.",
+      "calibration_bins": [
+        {
+          "bin": 1,
+          "n": 29509,
+          "mean_uncertainty": 0.11955850540418884,
+          "mean_absolute_error": 0.12421840845595965
+        },
+        {
+          "bin": 2,
+          "n": 131079,
+          "mean_uncertainty": 0.12320918856436869,
+          "mean_absolute_error": 0.12651823654040226
+        },
+        {
+          "bin": 3,
+          "n": 47931,
+          "mean_uncertainty": 0.12762277411633238,
+          "mean_absolute_error": 0.13072682425621057
+        },
+        {
+          "bin": 4,
+          "n": 85682,
+          "mean_uncertainty": 0.1292249565832913,
+          "mean_absolute_error": 0.13371114049624266
+        },
+        {
+          "bin": 5,
+          "n": 87880,
+          "mean_uncertainty": 0.13336764645081028,
+          "mean_absolute_error": 0.13526337629791216
+        },
+        {
+          "bin": 6,
+          "n": 93111,
+          "mean_uncertainty": 0.13903518182746166,
+          "mean_absolute_error": 0.1363842710059745
+        },
+        {
+          "bin": 7,
+          "n": 19539,
+          "mean_uncertainty": 0.1408642246497738,
+          "mean_absolute_error": 0.13820640595257966
+        },
+        {
+          "bin": 8,
+          "n": 163188,
+          "mean_uncertainty": 0.14430594187698884,
+          "mean_absolute_error": 0.14167885024551946
+        },
+        {
+          "bin": 9,
+          "n": 65722,
+          "mean_uncertainty": 0.15081015764572692,
+          "mean_absolute_error": 0.15142212221360565
+        },
+        {
+          "bin": 10,
+          "n": 100359,
+          "mean_uncertainty": 0.18275911823829794,
+          "mean_absolute_error": 0.19394390565113248
+        }
+      ],
+      "acquisition_pool": 1481
+    },
+    {
+      "oracle": "K562",
+      "seed": 999,
+      "runtime_seconds": 19.79972123100015,
+      "split": {
+        "train_pool": 1646,
+        "blind_test": 412,
+        "overlap": 0
+      },
+      "initial_labelled": 165,
+      "incremental_training_updates": 10,
+      "update_epochs_per_batch": 5,
+      "model_config": {
+        "ensemble_members": 2,
+        "hidden_layer_sizes": [
+          24,
+          12
+        ],
+        "max_iter": 20
+      },
+      "ridge_blend_alpha": 0.0,
+      "acquisition_policy": "uncertainty_only",
+      "stage1_PDS": 0.5276321073394279,
+      "control_PDS": 0.5004015779651808,
+      "perturbation_mean_PDS": 0.5005846502728368,
+      "ridge_PDS": 0.5215198544870433,
+      "active_ALC_AUC": 0.06331544243366521,
+      "random_ALC_AUC": 0.06314042837872347,
+      "ALC_margin": 0.0001750140549417467,
+      "round10_PDS": 0.516476507689037,
+      "spearman_rho": 0.09840374568809238,
+      "MAE": 0.1385534553393267,
+      "DES": null,
+      "delta_pearson_degs": null,
+      "deg_blocker": "No batch/replicate column is present in the source h5ad, so each perturbation has one pseudobulk delta. FDR<=0.05 cannot be estimated from n=1; no scoreable DEG targets.",
+      "calibration_bins": [
+        {
+          "bin": 1,
+          "n": 9532,
+          "mean_uncertainty": 0.1058233482564884,
+          "mean_absolute_error": 0.11761873477053182
+        },
+        {
+          "bin": 2,
+          "n": 86471,
+          "mean_uncertainty": 0.11244164014810036,
+          "mean_absolute_error": 0.11885677510549364
+        },
+        {
+          "bin": 3,
+          "n": 125425,
+          "mean_uncertainty": 0.1134021709274155,
+          "mean_absolute_error": 0.12425700256881479
+        },
+        {
+          "bin": 4,
+          "n": 102701,
+          "mean_uncertainty": 0.1199701313894443,
+          "mean_absolute_error": 0.13193328914298505
+        },
+        {
+          "bin": 5,
+          "n": 84727,
+          "mean_uncertainty": 0.12302776895857448,
+          "mean_absolute_error": 0.13297840670821234
+        },
+        {
+          "bin": 6,
+          "n": 78201,
+          "mean_uncertainty": 0.12384747585821401,
+          "mean_absolute_error": 0.13423418789041955
+        },
+        {
+          "bin": 7,
+          "n": 88263,
+          "mean_uncertainty": 0.12708647450091679,
+          "mean_absolute_error": 0.13756573533535235
+        },
+        {
+          "bin": 8,
+          "n": 42884,
+          "mean_uncertainty": 0.13219509301974658,
+          "mean_absolute_error": 0.13930820292884413
+        },
+        {
+          "bin": 9,
+          "n": 122254,
+          "mean_uncertainty": 0.13447360485429488,
+          "mean_absolute_error": 0.14637070822349538
+        },
+        {
+          "bin": 10,
+          "n": 83542,
+          "mean_uncertainty": 0.16168903478242086,
+          "mean_absolute_error": 0.18984528400460454
+        }
+      ],
+      "acquisition_pool": 1481
+    },
+    {
+      "oracle": "RPE1",
+      "seed": 1,
+      "runtime_seconds": 37.79908501799946,
+      "split": {
+        "train_pool": 1915,
+        "blind_test": 479,
+        "overlap": 0
+      },
+      "initial_labelled": 192,
+      "incremental_training_updates": 10,
+      "update_epochs_per_batch": 5,
+      "model_config": {
+        "ensemble_members": 2,
+        "hidden_layer_sizes": [
+          24,
+          12
+        ],
+        "max_iter": 20
+      },
+      "ridge_blend_alpha": 0.75,
+      "acquisition_policy": "uncertainty_only",
+      "stage1_PDS": 0.5071802307806536,
+      "control_PDS": 0.5001790690158192,
+      "perturbation_mean_PDS": 0.5002969925140417,
+      "ridge_PDS": 0.513268577318507,
+      "active_ALC_AUC": 0.053135272335772234,
+      "random_ALC_AUC": 0.053436575369331135,
+      "ALC_margin": -0.0003013030335589015,
+      "round10_PDS": 0.5134738515561534,
+      "spearman_rho": 0.16036112124689497,
+      "MAE": 0.19457578420764884,
+      "DES": null,
+      "delta_pearson_degs": null,
+      "deg_blocker": "No batch/replicate column is present in the source h5ad, so each perturbation has one pseudobulk delta. FDR<=0.05 cannot be estimated from n=1; no scoreable DEG targets.",
+      "calibration_bins": [
+        {
+          "bin": 1,
+          "n": 91519,
+          "mean_uncertainty": 0.15625802489226284,
+          "mean_absolute_error": 0.16023803254642122
+        },
+        {
+          "bin": 2,
+          "n": 125676,
+          "mean_uncertainty": 0.15963444563688123,
+          "mean_absolute_error": 0.1613297262664641
+        },
+        {
+          "bin": 3,
+          "n": 336889,
+          "mean_uncertainty": 0.16281966089216257,
+          "mean_absolute_error": 0.1716049291778542
+        },
+        {
+          "bin": 4,
+          "n": 208967,
+          "mean_uncertainty": 0.17332345868823526,
+          "mean_absolute_error": 0.19136715281543043
+        },
+        {
+          "bin": 5,
+          "n": 75612,
+          "mean_uncertainty": 0.1952582891587699,
+          "mean_absolute_error": 0.2204195067265782
+        },
+        {
+          "bin": 6,
+          "n": 119337,
+          "mean_uncertainty": 0.24617136386193197,
+          "mean_absolute_error": 0.3100120628242483
+        }
+      ],
+      "acquisition_pool": 1723
+    },
+    {
+      "oracle": "RPE1",
+      "seed": 7,
+      "runtime_seconds": 33.84443906600063,
+      "split": {
+        "train_pool": 1915,
+        "blind_test": 479,
+        "overlap": 0
+      },
+      "initial_labelled": 192,
+      "incremental_training_updates": 10,
+      "update_epochs_per_batch": 5,
+      "model_config": {
+        "ensemble_members": 2,
+        "hidden_layer_sizes": [
+          24,
+          12
+        ],
+        "max_iter": 20
+      },
+      "ridge_blend_alpha": 1.0,
+      "acquisition_policy": "uncertainty_only",
+      "stage1_PDS": 0.5052104716066421,
+      "control_PDS": 0.5001790690158192,
+      "perturbation_mean_PDS": 0.5003450354207248,
+      "ridge_PDS": 0.5131331836723998,
+      "active_ALC_AUC": 0.05423970041843742,
+      "random_ALC_AUC": 0.05407227436671114,
+      "ALC_margin": 0.00016742605172628128,
+      "round10_PDS": 0.5310226151064369,
+      "spearman_rho": 0.18659841695542984,
+      "MAE": 0.19328293850216222,
+      "DES": null,
+      "delta_pearson_degs": null,
+      "deg_blocker": "No batch/replicate column is present in the source h5ad, so each perturbation has one pseudobulk delta. FDR<=0.05 cannot be estimated from n=1; no scoreable DEG targets.",
+      "calibration_bins": [
+        {
+          "bin": 1,
+          "n": 68216,
+          "mean_uncertainty": 0.1742502334013595,
+          "mean_absolute_error": 0.1534414493113985
+        },
+        {
+          "bin": 2,
+          "n": 284825,
+          "mean_uncertainty": 0.17915923555912056,
+          "mean_absolute_error": 0.15919558395040373
+        },
+        {
+          "bin": 3,
+          "n": 211759,
+          "mean_uncertainty": 0.18628940859782087,
+          "mean_absolute_error": 0.17340267204320325
+        },
+        {
+          "bin": 4,
+          "n": 37720,
+          "mean_uncertainty": 0.19491476488840326,
+          "mean_absolute_error": 0.18232692845294146
+        },
+        {
+          "bin": 5,
+          "n": 158626,
+          "mean_uncertainty": 0.20212289517875695,
+          "mean_absolute_error": 0.19539022996962288
+        },
+        {
+          "bin": 6,
+          "n": 54045,
+          "mean_uncertainty": 0.21292894577288626,
+          "mean_absolute_error": 0.2187546119478719
+        },
+        {
+          "bin": 7,
+          "n": 142809,
+          "mean_uncertainty": 0.2700429127793575,
+          "mean_absolute_error": 0.30069182746077294
+        }
+      ],
+      "acquisition_pool": 1723
+    },
+    {
+      "oracle": "RPE1",
+      "seed": 42,
+      "runtime_seconds": 45.51847204800288,
+      "split": {
+        "train_pool": 1915,
+        "blind_test": 479,
+        "overlap": 0
+      },
+      "initial_labelled": 192,
+      "incremental_training_updates": 10,
+      "update_epochs_per_batch": 5,
+      "model_config": {
+        "ensemble_members": 2,
+        "hidden_layer_sizes": [
+          24,
+          12
+        ],
+        "max_iter": 20
+      },
+      "ridge_blend_alpha": 0.0,
+      "acquisition_policy": "uncertainty_only",
+      "stage1_PDS": 0.523182886243132,
+      "control_PDS": 0.5002096417746176,
+      "perturbation_mean_PDS": 0.5002969925140416,
+      "ridge_PDS": 0.5176579519745635,
+      "active_ALC_AUC": 0.054301005584905235,
+      "random_ALC_AUC": 0.053826529140263694,
+      "ALC_margin": 0.0004744764446415403,
+      "round10_PDS": 0.5110236633153099,
+      "spearman_rho": 0.1680924016945636,
+      "MAE": 0.2085307418670628,
+      "DES": null,
+      "delta_pearson_degs": null,
+      "deg_blocker": "No batch/replicate column is present in the source h5ad, so each perturbation has one pseudobulk delta. FDR<=0.05 cannot be estimated from n=1; no scoreable DEG targets.",
+      "calibration_bins": [
+        {
+          "bin": 1,
+          "n": 71259,
+          "mean_uncertainty": 0.18307951952645618,
+          "mean_absolute_error": 0.16153388001275443
+        },
+        {
+          "bin": 2,
+          "n": 55415,
+          "mean_uncertainty": 0.18850809914826588,
+          "mean_absolute_error": 0.16090178639917663
+        },
+        {
+          "bin": 3,
+          "n": 98671,
+          "mean_uncertainty": 0.1928834744125668,
+          "mean_absolute_error": 0.16836781814006171
+        },
+        {
+          "bin": 4,
+          "n": 248152,
+          "mean_uncertainty": 0.19746000194896537,
+          "mean_absolute_error": 0.1892297911875994
+        },
+        {
+          "bin": 5,
+          "n": 17984,
+          "mean_uncertainty": 0.206447522809991,
+          "mean_absolute_error": 0.1953270060979725
+        },
+        {
+          "bin": 6,
+          "n": 139662,
+          "mean_uncertainty": 0.21405742533787325,
+          "mean_absolute_error": 0.20188270305710782
+        },
+        {
+          "bin": 7,
+          "n": 122906,
+          "mean_uncertainty": 0.2156748530182825,
+          "mean_absolute_error": 0.21137826136137106
+        },
+        {
+          "bin": 8,
+          "n": 95746,
+          "mean_uncertainty": 0.23341946984867085,
+          "mean_absolute_error": 0.23253033748961208
+        },
+        {
+          "bin": 9,
+          "n": 108205,
+          "mean_uncertainty": 0.31038801393521187,
+          "mean_absolute_error": 0.3310656078446925
+        }
+      ],
+      "acquisition_pool": 1723
+    },
+    {
+      "oracle": "RPE1",
+      "seed": 123,
+      "runtime_seconds": 40.34930383699975,
+      "split": {
+        "train_pool": 1915,
+        "blind_test": 479,
+        "overlap": 0
+      },
+      "initial_labelled": 192,
+      "incremental_training_updates": 10,
+      "update_epochs_per_batch": 5,
+      "model_config": {
+        "ensemble_members": 2,
+        "hidden_layer_sizes": [
+          24,
+          12
+        ],
+        "max_iter": 20
+      },
+      "ridge_blend_alpha": 0.25,
+      "acquisition_policy": "uncertainty_only",
+      "stage1_PDS": 0.5101283182362139,
+      "control_PDS": 0.5002576846813008,
+      "perturbation_mean_PDS": 0.500371240642552,
+      "ridge_PDS": 0.5086389881290345,
+      "active_ALC_AUC": 0.05362797155869048,
+      "random_ALC_AUC": 0.053094493452719986,
+      "ALC_margin": 0.0005334781059704932,
+      "round10_PDS": 0.5172823437950402,
+      "spearman_rho": 0.1640010837388117,
+      "MAE": 0.1995318984406414,
+      "DES": null,
+      "delta_pearson_degs": null,
+      "deg_blocker": "No batch/replicate column is present in the source h5ad, so each perturbation has one pseudobulk delta. FDR<=0.05 cannot be estimated from n=1; no scoreable DEG targets.",
+      "calibration_bins": [
+        {
+          "bin": 1,
+          "n": 67447,
+          "mean_uncertainty": 0.17978347962378477,
+          "mean_absolute_error": 0.1563073105202539
+        },
+        {
+          "bin": 2,
+          "n": 68460,
+          "mean_uncertainty": 0.1817105865075294,
+          "mean_absolute_error": 0.1547571672687644
+        },
+        {
+          "bin": 3,
+          "n": 137275,
+          "mean_uncertainty": 0.18335948920482167,
+          "mean_absolute_error": 0.16741819823082377
+        },
+        {
+          "bin": 4,
+          "n": 103686,
+          "mean_uncertainty": 0.18753352149107733,
+          "mean_absolute_error": 0.1796968046820767
+        },
+        {
+          "bin": 5,
+          "n": 64063,
+          "mean_uncertainty": 0.1926885145639815,
+          "mean_absolute_error": 0.18520368821912003
+        },
+        {
+          "bin": 6,
+          "n": 95606,
+          "mean_uncertainty": 0.19525613435113337,
+          "mean_absolute_error": 0.18694852407331944
+        },
+        {
+          "bin": 7,
+          "n": 110974,
+          "mean_uncertainty": 0.20103015527679993,
+          "mean_absolute_error": 0.19022763003986787
+        },
+        {
+          "bin": 8,
+          "n": 116139,
+          "mean_uncertainty": 0.2091298290343503,
+          "mean_absolute_error": 0.20118619433610885
+        },
+        {
+          "bin": 9,
+          "n": 81225,
+          "mean_uncertainty": 0.22151487902380182,
+          "mean_absolute_error": 0.2212000957799949
+        },
+        {
+          "bin": 10,
+          "n": 113125,
+          "mean_uncertainty": 0.28952972727370363,
+          "mean_absolute_error": 0.32016867287639467
+        }
+      ],
+      "acquisition_pool": 1723
+    },
+    {
+      "oracle": "RPE1",
+      "seed": 999,
+      "runtime_seconds": 38.31506064099813,
+      "split": {
+        "train_pool": 1915,
+        "blind_test": 479,
+        "overlap": 0
+      },
+      "initial_labelled": 192,
+      "incremental_training_updates": 10,
+      "update_epochs_per_batch": 5,
+      "model_config": {
+        "ensemble_members": 2,
+        "hidden_layer_sizes": [
+          24,
+          12
+        ],
+        "max_iter": 20
+      },
+      "ridge_blend_alpha": 0.0,
+      "acquisition_policy": "uncertainty_only",
+      "stage1_PDS": 0.5196408137594883,
+      "control_PDS": 0.5002183768485601,
+      "perturbation_mean_PDS": 0.5004804290668321,
+      "ridge_PDS": 0.514120247027891,
+      "active_ALC_AUC": 0.05387084310545974,
+      "random_ALC_AUC": 0.0539833499455586,
+      "ALC_margin": -0.00011250684009885686,
+      "round10_PDS": 0.5148670958499664,
+      "spearman_rho": 0.15738326169517652,
+      "MAE": 0.21155085240233032,
+      "DES": null,
+      "delta_pearson_degs": null,
+      "deg_blocker": "No batch/replicate column is present in the source h5ad, so each perturbation has one pseudobulk delta. FDR<=0.05 cannot be estimated from n=1; no scoreable DEG targets.",
+      "calibration_bins": [
+        {
+          "bin": 1,
+          "n": 91752,
+          "mean_uncertainty": 0.15986435634764182,
+          "mean_absolute_error": 0.15907346768827874
+        },
+        {
+          "bin": 2,
+          "n": 86802,
+          "mean_uncertainty": 0.16423251938136646,
+          "mean_absolute_error": 0.16932741703464374
+        },
+        {
+          "bin": 3,
+          "n": 74230,
+          "mean_uncertainty": 0.16982380330771144,
+          "mean_absolute_error": 0.18379802969788153
+        },
+        {
+          "bin": 4,
+          "n": 101419,
+          "mean_uncertainty": 0.18235295376560454,
+          "mean_absolute_error": 0.19269829116466103
+        },
+        {
+          "bin": 5,
+          "n": 69357,
+          "mean_uncertainty": 0.19329169078363767,
+          "mean_absolute_error": 0.19733251794593526
+        },
+        {
+          "bin": 6,
+          "n": 130307,
+          "mean_uncertainty": 0.19724747747797627,
+          "mean_absolute_error": 0.19972460344455592
+        },
+        {
+          "bin": 7,
+          "n": 102446,
+          "mean_uncertainty": 0.20251836179353913,
+          "mean_absolute_error": 0.20426447327782446
+        },
+        {
+          "bin": 8,
+          "n": 81778,
+          "mean_uncertainty": 0.21162477624738632,
+          "mean_absolute_error": 0.21423977749400094
+        },
+        {
+          "bin": 9,
+          "n": 123630,
+          "mean_uncertainty": 0.22565750696919115,
+          "mean_absolute_error": 0.23582544861506888
+        },
+        {
+          "bin": 10,
+          "n": 96279,
+          "mean_uncertainty": 0.3241379331720326,
+          "mean_absolute_error": 0.3414313535737024
+        }
+      ],
+      "acquisition_pool": 1723
+    }
+  ],
+  "summary_by_oracle": {
+    "K562": {
+      "seeds": [
+        1,
+        7,
+        42,
+        123,
+        999
+      ],
+      "mean_active_ALC_AUC": 0.0628210618127828,
+      "sd_active_ALC_AUC": 0.0005339820116494249,
+      "mean_random_ALC_AUC": 0.06261174816035758,
+      "sd_random_ALC_AUC": 0.0005549714848292094,
+      "mean_ALC_margin": 0.00020931365242521371,
+      "win_rate": 0.8,
+      "mean_stage1_PDS": 0.5131764817045803,
+      "mean_perturbation_mean_PDS": 0.5005917369428106,
+      "mean_rho": 0.09913648854239995
+    },
+    "RPE1": {
+      "seeds": [
+        1,
+        7,
+        42,
+        123,
+        999
+      ],
+      "mean_active_ALC_AUC": 0.05383495860065302,
+      "sd_active_ALC_AUC": 0.0004782018227386987,
+      "mean_random_ALC_AUC": 0.05368264445491691,
+      "sd_random_ALC_AUC": 0.0004090872948437911,
+      "mean_ALC_margin": 0.0001523141457361113,
+      "win_rate": 0.6,
+      "mean_stage1_PDS": 0.513068544125226,
+      "mean_perturbation_mean_PDS": 0.5003581380316384,
+      "mean_rho": 0.16728725706617534
+    }
+  }
+}

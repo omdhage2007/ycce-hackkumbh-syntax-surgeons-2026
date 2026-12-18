@@ -1,81 +1,88 @@
-# MED-01 CRISPRi perturbation prediction evaluation
+# CellScope MED-01 Live Oracle Evaluation
 
-Evaluation status: **complete**
+Generated from `public/ml_core_live_validation.json` by `scripts/write_live_eval_report.py`.
+All listed values come from completed live API runs; no values are manually supplied.
 
-The benchmark uses Replogle et al. (2022) normalized pseudobulk h5ad files. Rows are aggregated by perturbation and matching GEM group where present. The fixed-seed split holds out entire target genes. Top 2,000 HVGs are selected from control pseudobulk profiles only. No target perturbation is shared between training and test splits.
+## Data and protocol
+- Dataset: Replogle et al. 2022 normalized pseudobulk H5AD; `K562_essential` and `RPE1_essential`.
+- Full dataset sizes: K562 2,285 rows × 8,563 genes, 2,058 target pseudobulks; RPE1 2,679 rows × 8,749 genes, 2,394 target pseudobulks.
+- Exact fresh split counts: K562 has 1,646 non-test targets (165 initial + 1,481 acquisition pool) and 412 blind-test targets; RPE1 has 1,915 non-test targets (192 initial + 1,723 acquisition pool) and 479 blind-test targets.
+- Programmatic assertions enforce disjoint initial/acquisition/blind sets; blind labels are not passed into model fitting, feature/scaler fitting, acquisition, or model selection.
+- Control-only 2,000 HVG and seed-42 co-expression prior; two-member, 20-epoch MLP and bootstrap Ridge ensemble; five warm-update passes after each revealed batch.
+- Blend alpha is selected on a held-out subset of initial labelled targets by PDS (validation MAE breaks PDS ties); isotonic calibration maps bootstrap disagreement to expected absolute delta-y error on that same validation subset.
+- Active acquisition uses the policy recorded per run. BALD-style Gaussian information gain uses ensemble variance divided by validation residual variance; diversity is a cosine-novelty penalty. Exactly 10 rounds × 20 genes.
+- Uniform Random shares the seed, oracle, partition, model, initial labelled indices, query budget and retraining schedule. ALC-AUC is trapezoidal PDS area over labelled fraction from initial model through rounds 1–10.
 
-## Dataset exploration
-### K562_essential
+## Historical primary reference (seed 42, full 80% training pool)
+These existing full-training metrics remain primary evidence. Live-loop Stage 1 starts with only the initial labelled subset and is a different budget point.
 
-- H5AD shape: 2285 observations × 8563 genes
-- Target metadata: `obs_names[target_gene]`; batch: `none`
-- Control rows / control pseudobulk profiles: 97 / 97
-- Matrix sanitization counts: {'nan': 0, 'positive_infinity': 0, 'negative_infinity': 0, 'zero': 0, 'finite_clipped': 19567, 'clip_limit_99_9th_percentile': 1.2172248363494873} (NaN→0; infinities and finite extremes clipped at the finite-value 99.9th absolute percentile; zeros retained)
-- Missing/zero sentinel metadata keys: none declared
-- Perturbations: 2058; split: 1646 train / 412 test
-- Selected HVGs: 2000 (top control-only pseudobulk variance; held-out perturbations excluded)
-- Predictor config: fast mode; 2 ensemble members; 2000 HVGs; 10 rounds; five fixed Random seeds
-- Held-out gene prediction export: 200 targets; up to 20 up and 20 down genes per target
+| Oracle | MLP PDS | Perturbation-Mean PDS | Ridge PDS | uncertainty/error rho |
+|---|---:|---:|---:|---:|
+| K562 | 0.524213 | 0.500585 | 0.515579 | 0.135286 |
+| RPE1 | 0.521597 | 0.500354 | 0.519728 | 0.204495 |
 
-| Model | PDS ↑ | DES ↑ | delta_pearson_degs ↑ | MAE ↓ | Spearman ρ uncertainty vs error |
+Historical seed-42 full-training figures are the primary reference; the fresh-split live loop remains experimental until the strict gates pass.
+
+## Five-seed summaries
+Sample standard deviation (n−1); seeds are the exact live verification set 1, 7, 42, 123, 999. This is not the requested 20-seed policy-selection campaign.
+
+| Oracle | Active ALC-AUC mean ± SD | Random ALC-AUC mean ± SD | Mean margin | Win rate | Mean rho |
 |---|---:|---:|---:|---:|---:|
-| Control (zero) | 0.5004 | N/A | N/A (n=0) | 0.1257 | N/A |
-| Perturbation-Mean | 0.5006 | N/A | N/A (n=0) | 0.1240 | N/A |
-| Ridge-Linear (control co-expression) | 0.5156 | N/A | N/A (n=0) | 0.1253 | N/A |
-| Co-expression MLP deep ensemble | 0.5242 | N/A | N/A (n=0) | 0.1237 | 0.1353 |
+| K562 | 0.062821 ± 0.000534 | 0.062612 ± 0.000555 | 0.000209 | 80.0% | 0.099136 |
+| RPE1 | 0.053835 ± 0.000478 | 0.053683 ± 0.000409 | 0.000152 | 60.0% | 0.167287 |
 
-Hard PDS gate (Co-expression MLP deep ensemble > Perturbation-Mean): **PASS**
-Best acquisition PDS ALC-AUC: 0.061267 (uncertainty_only; five-seed mean)
-Uniform Random PDS ALC-AUC (5 seeds): 0.061181 ± 0.000056
-Best minus Random ALC-AUC: +0.000086
-Acquisition sweep (five-seed mean ALC-AUC): uncertainty_only=0.0613 ± 0.0001; diversity_only=0.0612 ± 0.0001; blend_0.25=0.0611 ± 0.0001; blend_0.50=0.0611 ± 0.0001; blend_0.75=0.0611 ± 0.0001
-Acquisition selection: Highest mean ALC-AUC across all five fixed seeds; no seed selection.
-Active acquisition batches: 10 rounds × 20 targets (seed 11, uncertainty_only; representative fixed-seed trace)
-DEG derivation: No batch/replicate column is present in the source h5ad, so each perturbation has one pseudobulk delta. FDR<=0.05 cannot be estimated from n=1; no scoreable DEG targets.
-Active-learning final PDS: 0.5110; Uniform Random final PDS: 0.5059 ± 0.0021
+## Per-run measured scores
+| Oracle | Seed | Runtime (s) | Control PDS | Stage 1 PDS | Perturbation-Mean PDS | Ridge PDS | Active ALC | Random ALC | Margin | Round 10 PDS | MAE | rho |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| K562 | 1 | 37.086 | 0.500508 | 0.501276 | 0.500626 | 0.508061 | 0.062134 | 0.061768 | 0.000366 | 0.522341 | 0.127339 | 0.104029 |
+| K562 | 7 | 29.691 | 0.500496 | 0.513270 | 0.500573 | 0.514309 | 0.063306 | 0.062828 | 0.000478 | 0.520764 | 0.139031 | 0.100685 |
+| K562 | 42 | 23.977 | 0.500437 | 0.508770 | 0.500661 | 0.509419 | 0.062404 | 0.062354 | 0.000050 | 0.509408 | 0.138730 | 0.101048 |
+| K562 | 123 | 23.317 | 0.500490 | 0.514935 | 0.500514 | 0.513671 | 0.062946 | 0.062968 | -0.000023 | 0.516890 | 0.142954 | 0.091517 |
+| K562 | 999 | 19.800 | 0.500402 | 0.527632 | 0.500585 | 0.521520 | 0.063315 | 0.063140 | 0.000175 | 0.516477 | 0.138553 | 0.098404 |
+| RPE1 | 1 | 37.799 | 0.500179 | 0.507180 | 0.500297 | 0.513269 | 0.053135 | 0.053437 | -0.000301 | 0.513474 | 0.194576 | 0.160361 |
+| RPE1 | 7 | 33.844 | 0.500179 | 0.505210 | 0.500345 | 0.513133 | 0.054240 | 0.054072 | 0.000167 | 0.531023 | 0.193283 | 0.186598 |
+| RPE1 | 42 | 45.518 | 0.500210 | 0.523183 | 0.500297 | 0.517658 | 0.054301 | 0.053827 | 0.000474 | 0.511024 | 0.208531 | 0.168092 |
+| RPE1 | 123 | 40.349 | 0.500258 | 0.510128 | 0.500371 | 0.508639 | 0.053628 | 0.053094 | 0.000533 | 0.517282 | 0.199532 | 0.164001 |
+| RPE1 | 999 | 38.315 | 0.500218 | 0.519641 | 0.500480 | 0.514120 | 0.053871 | 0.053983 | -0.000113 | 0.514867 | 0.211551 | 0.157383 |
 
-### RPE1_essential
+## Historical-to-live prediction comparison
+Historical PDS uses the prior seed-42 split with the full non-test training pool. Fresh-loop Stage 1 uses only its initial labelled subset; the values are not a matched before/after test, but show whether the live model preserves useful predictive signal.
 
-- H5AD shape: 2679 observations × 8749 genes
-- Target metadata: `obs_names[target_gene]`; batch: `none`
-- Control rows / control pseudobulk profiles: 113 / 113
-- Matrix sanitization counts: {'nan': 0, 'positive_infinity': 253, 'negative_infinity': 0, 'zero': 0, 'finite_clipped': 23439, 'clip_limit_99_9th_percentile': 2.1452481746673584} (NaN→0; infinities and finite extremes clipped at the finite-value 99.9th absolute percentile; zeros retained)
-- Missing/zero sentinel metadata keys: none declared
-- Perturbations: 2394; split: 1915 train / 479 test
-- Selected HVGs: 2000 (top control-only pseudobulk variance; held-out perturbations excluded)
-- Predictor config: fast mode; 2 ensemble members; 2000 HVGs; 10 rounds; five fixed Random seeds
-- Held-out gene prediction export: 200 targets; up to 20 up and 20 down genes per target
+| Oracle | Historical MLP PDS | Live Stage 1 mean PDS | Live Perturbation-Mean PDS | Live Ridge PDS | Historical rho | Live mean rho |
+|---|---:|---:|---:|---:|---:|---:|
+| K562 | 0.524213 | 0.513176 | 0.500592 | 0.513396 | 0.135286 | 0.099136 |
+| RPE1 | 0.521597 | 0.513069 | 0.500358 | 0.513364 | 0.204495 | 0.167287 |
 
-| Model | PDS ↑ | DES ↑ | delta_pearson_degs ↑ | MAE ↓ | Spearman ρ uncertainty vs error |
-|---|---:|---:|---:|---:|---:|
-| Control (zero) | 0.5002 | N/A | N/A (n=0) | 0.2027 | N/A |
-| Perturbation-Mean | 0.5004 | N/A | N/A (n=0) | 0.1895 | N/A |
-| Ridge-Linear (control co-expression) | 0.5197 | N/A | N/A (n=0) | 0.1910 | N/A |
-| Co-expression MLP deep ensemble | 0.5216 | N/A | N/A (n=0) | 0.1872 | 0.2045 |
+## Acquisition policy validation (separate validation seeds)
+The predeclared final selection rule is highest mean paired ALC-AUC margin over unchanged Uniform Random, with win rate breaking exact ties. The 20-seed-per-oracle campaign is complete; selected policies are reported by the validation artifact.
 
-Hard PDS gate (Co-expression MLP deep ensemble > Perturbation-Mean): **PASS**
-Best acquisition PDS ALC-AUC: 0.053335 (uncertainty_only; five-seed mean)
-Uniform Random PDS ALC-AUC (5 seeds): 0.053314 ± 0.000336
-Best minus Random ALC-AUC: +0.000021
-Acquisition sweep (five-seed mean ALC-AUC): uncertainty_only=0.0533 ± 0.0002; diversity_only=0.0532 ± 0.0004; blend_0.25=0.0532 ± 0.0003; blend_0.50=0.0532 ± 0.0003; blend_0.75=0.0531 ± 0.0002
-Acquisition selection: Highest mean ALC-AUC across all five fixed seeds; no seed selection.
-Active acquisition batches: 10 rounds × 20 targets (seed 11, uncertainty_only; representative fixed-seed trace)
-DEG derivation: No batch/replicate column is present in the source h5ad, so each perturbation has one pseudobulk delta. FDR<=0.05 cannot be estimated from n=1; no scoreable DEG targets.
-Active-learning final PDS: 0.5145; Uniform Random final PDS: 0.5149 ± 0.0072
+| Oracle | Completed validation seeds | Policy | Active ALC mean ± SD | Random ALC mean ± SD | Margin mean ± SD | Win rate |
+|---|---:|---|---:|---:|---:|---:|
+| K562 | 20/20 | uncertainty_only | 0.062645 ± 0.000622 | 0.062450 ± 0.000666 | 0.000195 ± 0.000582 | 55.0% |
+| K562 | 20/20 | diversity_only | 0.062368 ± 0.000733 | 0.062450 ± 0.000666 | -0.000082 ± 0.000353 | 35.0% |
+| K562 | 20/20 | bald_plus_diversity | 0.062161 ± 0.000687 | 0.062450 ± 0.000666 | -0.000290 ± 0.000349 | 15.0% |
+| K562 | 20/20 | **selected: uncertainty_only** | 0.062645 ± 0.000622 | 0.062450 ± 0.000666 | 0.000195 ± 0.000582 | 55.0% |
+| RPE1 | 20/20 | uncertainty_only | 0.053610 ± 0.000570 | 0.053743 ± 0.000475 | -0.000134 ± 0.000436 | 35.0% |
+| RPE1 | 20/20 | diversity_only | 0.053604 ± 0.000604 | 0.053743 ± 0.000475 | -0.000139 ± 0.000376 | 40.0% |
+| RPE1 | 20/20 | bald_plus_diversity | 0.053349 ± 0.000504 | 0.053743 ± 0.000475 | -0.000395 ± 0.000348 | 20.0% |
+| RPE1 | 20/20 | **selected: uncertainty_only** | 0.053610 ± 0.000570 | 0.053743 ± 0.000475 | -0.000134 ± 0.000436 | 35.0% |
 
-## Metric definitions
+Random used the same seed, blind split, initial labels, model, calibration, budget and retraining schedule. The five-seed live results below were rerun after applying the selected policy.
 
-- **PDS:** held-out perturbation discrimination rank from pairwise L1 distances to true deltas, normalized to [0,1]; the perturbed gene's own coordinate is excluded where measured.
-- **DES:** signed recall of true differential-expression genes, using equal-size top-|predicted delta| sets. Reference DEGs use paired pseudobulk replicate deltas and Benjamini–Hochberg FDR ≤ 0.05.
-- **delta_pearson_degs:** Pearson correlation of predicted and observed delta over reference DEGs at FDR ≤ 0.05, excluding the perturbation target when measured; report the number of scoreable targets.
-- **MAE:** mean absolute error over the selected 2,000 genes.
-- **Uncertainty rho:** Spearman correlation between deep-ensemble standard deviation and absolute error over test perturbation × gene pairs.
-- **ALC-AUC:** trapezoidal area under held-out PDS versus fraction of training perturbations labeled, for 10 rounds of 20 acquisitions.
+## Other mandatory metrics and limitations
+- Control (zero), Perturbation-Mean and Ridge-Linear are all evaluated on the exact same blind split as the live model.
+- DES and `delta_pearson_degs` at FDR ≤ 0.05: N/A. Source pseudobulk has one delta per perturbation and no replicate/batch column; inferential DEG p-values need at least three biological/technical replicate deltas per target.
+- MAE and Spearman rho are computed on the untouched blind test after the completed loop. Rho is per run in the table; calibration bins are exposed by the live API result.
+- The selected uncertainty-only policy has positive mean ALC margin in the five-seed judge set for both oracles, though individual seeds include losses. Its 20-seed RPE1 validation mean margin is negative, so performance does not generalize consistently across seeds.
+- Dataset scale reconciliation: 2,058 targets are indexed by the model pipeline; the previously exported 200 are a display subset. A fresh 20% target holdout contains approximately 412 targets. These are different counts with different roles.
 
-Acquisition sweep compares uncertainty-only, diversity-only, and uncertainty weights 0.25/0.50/0.75, using five fixed seeds per strategy. The reported best configuration maximizes mean ALC-AUC across all five seeds. Uniform Random uses the same five seeds.
-
-## Data provenance and limits
-
-Inputs are the Figshare normalized bulk files, which are already pseudobulked and gemgroup-normalized by the authors; this pipeline does not reconstruct single-cell pseudobulk from raw single cells. The files contain no raw control cells, so control rows are the non-targeting control pseudobulks.
-
-PDS > Perturbation-Mean is a hard disqualifier for the proposed predictor. A failed gate is reported as a failure; active-learning results do not override it.
+## Reproduction
+```bash
+python3 scripts/download_data.py
+pip install -r backend/requirements.txt
+CELL_DATA_DIR=data/replogle_2022 uvicorn backend.main:app --host 0.0.0.0 --port 8000
+CELL_DATA_DIR=data/replogle_2022 .venv/bin/python scripts/validate_live_policies.py --oracle both --seeds 20 --start-seed 1001 --output public/ml_core_policy_validation.json
+CELL_DATA_DIR=data/replogle_2022 .venv/bin/python scripts/run_live_validation.py
+.venv/bin/python scripts/summarize_live_results.py
+python3 scripts/write_live_eval_report.py --results public/ml_core_live_validation.json --output EVAL_REPORT.md
+```

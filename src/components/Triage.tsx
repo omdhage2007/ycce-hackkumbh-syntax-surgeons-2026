@@ -6,7 +6,6 @@ import {
   ArrowUpRight,
   Dna,
   Download,
-  FlaskConical,
   Layers,
   Search,
   Sparkles,
@@ -41,6 +40,7 @@ import {
 } from "../lib/triageData";
 import { loadGenePredictions, type GenePredictionsFile } from "../lib/genePredictions";
 import VirtualCellSimulator from "./VirtualCellSimulator";
+import LiveOracleTest from "./LiveOracleTest";
 
 const glass =
   "rounded-3xl border border-white/10 bg-white/[0.045] p-5 shadow-[0_24px_60px_-32px_rgba(0,0,0,0.8)] backdrop-blur-xl";
@@ -82,7 +82,7 @@ const EMPTY_GENE_PREDICTIONS: GenePredictionsFile = {
   },
 };
 
-export default function Triage({ onOpenExplore }: { onOpenExplore: () => void }) {
+export default function Triage() {
   const [results, setResults] = useState<TriageResultsFile>(SAMPLE_TRIAGE_RESULTS);
   const [evaluation, setEvaluation] = useState<MlCoreResultsFile | null>(null);
   const [genePredictions, setGenePredictions] = useState<GenePredictionsFile>(EMPTY_GENE_PREDICTIONS);
@@ -304,17 +304,10 @@ export default function Triage({ onOpenExplore }: { onOpenExplore: () => void })
               })}
             </div>
 
-            <button
-              onClick={onOpenExplore}
-              aria-label="Open secondary Explore Macrophage Lab"
-              className="inline-flex items-center gap-2 rounded-xl border border-white/15 px-4 py-2 text-xs font-semibold text-zinc-200 transition hover:bg-white/10"
-            >
-              <FlaskConical className="size-3.5 text-teal-300" />
-              <span className="hidden sm:inline">Explore Macrophage Lab</span>
-              <span className="sm:hidden">Explore Lab</span>
-            </button>
           </div>
         </header>
+
+        <LiveOracleTest />
 
         {/* Stage 1 · Primary Demo: Virtual Cell Simulator */}
         <VirtualCellSimulator
