@@ -3,7 +3,7 @@ import unittest
 
 import numpy as np
 
-from scripts.run_ml_core import FAST_MODEL, active_learning
+from scripts.run_ml_core import FAST_MODEL, LIVE_MODEL, active_learning
 from backend.main import split_target_indices
 
 
@@ -69,6 +69,35 @@ class LiveLoopTests(unittest.TestCase):
         self.assertEqual(len(active["PDS_curve"]), len(random["PDS_curve"]))
         self.assertEqual([len(batch["genes"]) for batch in active["batches"]], [20] * 10)
         self.assertEqual([len(batch["genes"]) for batch in random["batches"]], [20] * 10)
+
+    def test_live_blend_updates_after_each_revealed_batch(self):
+        # A simple deterministic calibrator keeps this a fast synthetic test;
+        # the real API fits isotonic calibration only on initial-label holdout.
+        class IdentityCalibrator:
+            def predict(self, values):
+                return values
+
+        events = []
+        result = active_learning(
+            self.x, self.y, self.targets, self.test_x, self.test_y,
+            self.test_targets, self.genes, self.degs, 19, "uncertainty",
+            LIVE_MODEL, ridge_blend_alpha=.5,
+            uncertainty_calibrator=IdentityCalibrator(), bald_noise_variance=.1,
+            progress_callback=events.append,
+        )
+        self.assertEqual(len(result["batches"]), 10)
+        self.assertEqual([len(batch["genes"]) for batch in result["batches"]], [20] * 10)
+        selected = [item["gene"] for batch in result["batches"] for item in batch["genes"]]
+        self.assertEqual(len(selected), 200)
+        self.assertEqual(len(set(selected)), 200)
+        self.assertEqual(result["incremental_training_updates"], 10)
+        self.assertEqual(result["update_epochs_per_batch"], 5)
+        stages = [event["stage"] for event in events]
+        reveal_positions = [index for index, stage in enumerate(stages) if stage == "revealing"]
+        retrain_positions = [index for index, stage in enumerate(stages) if stage == "retraining"]
+        self.assertEqual(len(reveal_positions), 10)
+        self.assertEqual(len(retrain_positions), 10)
+        self.assertTrue(all(stages[reveal + 1] == "retraining" for reveal in reveal_positions))
 
 
 if __name__ == "__main__":

@@ -31,6 +31,7 @@ from scipy.spatial.distance import cdist
 from sklearn.decomposition import PCA
 from sklearn.exceptions import ConvergenceWarning
 from sklearn.neural_network import MLPRegressor
+from sklearn.isotonic import IsotonicRegression
 from sklearn.preprocessing import StandardScaler
 
 
@@ -68,6 +69,8 @@ class ModelConfig:
 
 STANDARD_MODEL = ModelConfig("standard", N_ENSEMBLE, (64, 32), 60, 7)
 FAST_MODEL = ModelConfig("fast", 2, (24, 12), 3, 2)
+LIVE_MODEL = ModelConfig("live-blended", 2, (24, 12), 20, 4)
+LIVE_UPDATE_EPOCHS = 5
 
 
 def log_progress(message: str) -> None:
@@ -476,7 +479,7 @@ def fit_ensemble(
             batch_size=min(64, len(indices)),
             learning_rate_init=1e-3,
             max_iter=config.max_iter,
-            early_stopping=True,
+            early_stopping=config.name != "live-blended",
             validation_fraction=0.15,
             n_iter_no_change=config.n_iter_no_change,
             random_state=seed + member,
@@ -504,6 +507,130 @@ def ensemble_predict(models, x: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     assert_finite("ensemble predictions", mean)
     assert_finite("ensemble epistemic uncertainty", uncertainty)
     return mean, uncertainty
+
+
+def fit_ridge_bootstraps(
+    x: np.ndarray, y: np.ndarray, seed: int, n_members: int
+) -> list[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]]:
+    rng = np.random.default_rng(seed ^ 0x2A91)
+    models = []
+    for _ in range(n_members):
+        indices = rng.integers(0, len(x), size=len(x))
+        models.append(ridge_fit(x[indices], y[indices]))
+    return models
+
+
+def update_ensemble(
+    models, x: np.ndarray, y: np.ndarray, epochs: int = LIVE_UPDATE_EPOCHS
+) -> None:
+    """Warm-update each MLP on the expanded labelled set with its frozen initial scaler."""
+    assert_finite("live update features", x)
+    assert_finite("live update targets", y)
+    for scaler, estimator in models:
+        standardized = scaler.transform(x)
+        for _ in range(epochs):
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", ConvergenceWarning)
+                estimator.partial_fit(standardized, y)
+
+
+def blended_member_predictions(
+    mlp_models, ridge_models, x: np.ndarray, alpha: float
+) -> np.ndarray:
+    if len(mlp_models) != len(ridge_models):
+        raise ValueError("MLP and Ridge bootstrap ensemble sizes must match")
+    return np.stack([
+        alpha * estimator.predict(scaler.transform(x))
+        + (1.0 - alpha) * ridge_predict(ridge_model, x)
+        for (scaler, estimator), ridge_model in zip(mlp_models, ridge_models)
+    ])
+
+
+def live_blended_predict(
+    mlp_models, ridge_models, x: np.ndarray, alpha: float, calibrator=None
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    members = blended_member_predictions(mlp_models, ridge_models, x, alpha)
+    prediction = members.mean(axis=0)
+    raw_disagreement = members.std(axis=0, ddof=1)
+    calibrated_uncertainty = (
+        calibrator.predict(raw_disagreement.reshape(-1)).reshape(raw_disagreement.shape)
+        if calibrator is not None else raw_disagreement
+    )
+    assert_finite("blended live prediction", prediction)
+    assert_finite("blended live disagreement", raw_disagreement)
+    assert_finite("calibrated live uncertainty", calibrated_uncertainty)
+    return prediction, calibrated_uncertainty, raw_disagreement
+
+
+def initial_label_indices(n_targets: int, seed: int) -> np.ndarray:
+    n_seed = min(
+        n_targets - N_ACTIVE_ROUNDS * QUERIES_PER_ROUND,
+        max(50, int(round(0.1 * n_targets))),
+    )
+    if n_seed < 5:
+        raise DataSchemaError(
+            f"Only {n_targets} train perturbations; insufficient for 10 rounds x 20 genes plus seed labels."
+        )
+    return np.random.default_rng(seed).choice(n_targets, size=n_seed, replace=False)
+
+
+def tune_live_blend(
+    x: np.ndarray,
+    y: np.ndarray,
+    targets: list[str],
+    genes: list[str],
+    seed: int,
+    config: ModelConfig = LIVE_MODEL,
+    alpha_grid: tuple[float, ...] = (0.0, 0.25, 0.5, 0.75, 1.0),
+) -> dict[str, Any]:
+    """Select blend weight and fit uncertainty calibration using labelled targets only."""
+    if len(x) < 12:
+        raise DataSchemaError("At least 12 labelled targets are needed for live blend validation")
+    order = np.random.default_rng(seed ^ 0x5F3759DF).permutation(len(x))
+    n_validation = max(10, int(round(0.25 * len(x))))
+    validation_indices, fit_indices = order[:n_validation], order[n_validation:]
+    fit_x, fit_y = x[fit_indices], y[fit_indices]
+    validation_x, validation_y = x[validation_indices], y[validation_indices]
+    validation_targets = [targets[index] for index in validation_indices]
+    validation_mlp = fit_ensemble(fit_x, fit_y, seed + 73, config, label="live blend validation")
+    validation_ridge = fit_ridge_bootstraps(fit_x, fit_y, seed + 73, config.ensemble_members)
+    candidate_predictions = {
+        alpha: blended_member_predictions(validation_mlp, validation_ridge, validation_x, alpha).mean(axis=0)
+        for alpha in alpha_grid
+    }
+    validation_pds = {
+        str(alpha): pds_score(prediction, validation_y, validation_targets, genes)
+        for alpha, prediction in candidate_predictions.items()
+    }
+    validation_mae = {
+        str(alpha): float(np.abs(prediction - validation_y).mean())
+        for alpha, prediction in candidate_predictions.items()
+    }
+    # PDS is primary; held-out validation MAE breaks PDS ties, then prefer the
+    # lower alpha (more Ridge) only when both validation metrics tie exactly.
+    alpha = max(alpha_grid, key=lambda value: (
+        -np.inf if validation_pds[str(value)] is None else validation_pds[str(value)], value
+    ))
+    best_pds = validation_pds[str(alpha)]
+    tied = [value for value in alpha_grid if validation_pds[str(value)] == best_pds]
+    alpha = min(tied, key=lambda value: (validation_mae[str(value)], value))
+    member_predictions = blended_member_predictions(validation_mlp, validation_ridge, validation_x, alpha)
+    raw_disagreement = member_predictions.std(axis=0, ddof=1)
+    validation_error = np.abs(member_predictions.mean(axis=0) - validation_y)
+    calibrator = IsotonicRegression(y_min=0.0, out_of_bounds="clip")
+    calibrator.fit(raw_disagreement.reshape(-1), validation_error.reshape(-1))
+    noise_variance = float(np.mean((member_predictions.mean(axis=0) - validation_y) ** 2))
+    return {
+        "alpha": float(alpha),
+        "calibrator": calibrator,
+        "bald_noise_variance": max(noise_variance, 1e-8),
+        "validation_targets": n_validation,
+        "fit_targets": len(fit_indices),
+        "validation_pds_by_alpha": validation_pds,
+        "validation_mae_by_alpha": validation_mae,
+        "validation_pds": validation_pds[str(alpha)],
+        "validation_mae": float(validation_error.mean()),
+    }
 
 
 def pds_score(predicted: np.ndarray, truth: np.ndarray, targets: list[str], genes: list[str]) -> float | None:
@@ -667,38 +794,52 @@ def active_learning(
     uncertainty_weight: float = 0.5,
     progress_callback=None,
     cancel_event=None,
+    ridge_blend_alpha: float | None = None,
+    uncertainty_calibrator=None,
+    bald_noise_variance: float | None = None,
 ) -> dict[str, Any]:
     run_label = f"{acquisition} seed={seed}"
     run_started = time.perf_counter()
     log_progress(f"{run_label}: active-learning run started")
     rng = np.random.default_rng(seed)
-    n_seed = min(
-        len(x) - N_ACTIVE_ROUNDS * QUERIES_PER_ROUND,
-        max(50, int(round(0.1 * len(x)))),
-    )
-    if n_seed < 5:
-        raise DataSchemaError(
-            f"Only {len(x)} train perturbations; insufficient for 10 rounds x 20 genes plus seed labels."
-        )
-    initial = rng.choice(len(x), size=n_seed, replace=False)
+    initial = initial_label_indices(len(x), seed)
     labeled = list(map(int, initial))
     pool = set(range(len(x))) - set(labeled)
     curve_counts, curve_pds = [], []
     batches: list[dict[str, Any]] = []
+    persistent_mlp_models = None
+    training_updates = 0
 
     def evaluate_current(
         round_index: int, round_seed: int
     ) -> tuple[list, np.ndarray, np.ndarray]:
+        nonlocal persistent_mlp_models, training_updates
         round_started = time.perf_counter()
         log_progress(
             f"{run_label}: round {round_index}/{N_ACTIVE_ROUNDS} fit/evaluate "
             f"started ({len(labeled)} labeled targets)"
         )
-        models = fit_ensemble(
-            x[labeled], y[labeled], round_seed, config,
-            label=f"{run_label} round {round_index}",
-        )
-        prediction, uncertainty = ensemble_predict(models, test_x)
+        if ridge_blend_alpha is not None:
+            if round_index == 0:
+                persistent_mlp_models = fit_ensemble(
+                    x[labeled], y[labeled], round_seed, config,
+                    label=f"{run_label} round {round_index}",
+                )
+            else:
+                update_ensemble(persistent_mlp_models, x[labeled], y[labeled])
+                training_updates += 1
+            models = persistent_mlp_models
+            ridge_models = fit_ridge_bootstraps(x[labeled], y[labeled], round_seed, config.ensemble_members)
+            prediction, uncertainty, _ = live_blended_predict(
+                models, ridge_models, test_x, ridge_blend_alpha, uncertainty_calibrator
+            )
+        else:
+            models = fit_ensemble(
+                x[labeled], y[labeled], round_seed, config,
+                label=f"{run_label} round {round_index}",
+            )
+            ridge_models = None
+            prediction, uncertainty = ensemble_predict(models, test_x)
         pds_started = time.perf_counter()
         log_progress(f"{run_label}: round {round_index} PDS calculation started")
         score = pds_score(prediction, test_y, test_targets, genes)
@@ -710,7 +851,7 @@ def active_learning(
             f"PDS {time.perf_counter() - pds_started:.1f}s, "
             f"round {time.perf_counter() - round_started:.1f}s"
         )
-        return models, prediction, uncertainty
+        return (models, ridge_models), prediction, uncertainty
 
     final_prediction = None
     final_uncertainty = None
@@ -736,19 +877,33 @@ def active_learning(
             selected_scores = [None] * len(selected)
             reason = "uniform random acquisition"
         else:
-            candidate_models = models
-            member_predictions = np.stack([
-                estimator.predict(scaler.transform(x[candidates]))
-                for scaler, estimator in candidate_models
-            ])
-            uncertainty = member_predictions.std(axis=0, ddof=1).mean(axis=1)
+            candidate_mlp, candidate_ridge = models
+            if ridge_blend_alpha is not None:
+                member_predictions = blended_member_predictions(candidate_mlp, candidate_ridge, x[candidates], ridge_blend_alpha)
+                raw_disagreement = member_predictions.std(axis=0, ddof=1)
+                calibrated_disagreement = (
+                    uncertainty_calibrator.predict(raw_disagreement.reshape(-1)).reshape(raw_disagreement.shape)
+                    if uncertainty_calibrator is not None else raw_disagreement
+                )
+                uncertainty = calibrated_disagreement.mean(axis=1)
+                bald_signal = 0.5 * np.log1p(
+                    np.mean(raw_disagreement**2, axis=1) / max(bald_noise_variance or 1.0, 1e-8)
+                )
+            else:
+                member_predictions = np.stack([
+                    estimator.predict(scaler.transform(x[candidates]))
+                    for scaler, estimator in candidate_mlp
+                ])
+                uncertainty = member_predictions.std(axis=0, ddof=1).mean(axis=1)
+                bald_signal = uncertainty
             feature_norm = np.linalg.norm(x, axis=1, keepdims=True)
             normalized = np.divide(x, feature_norm, out=np.zeros_like(x), where=feature_norm > 1e-12)
             # Maintain each candidate's maximum similarity as the greedy batch
             # grows. This is equivalent to recomputing against all references
             # on every pick, but avoids repeated candidate × labeled matrix multiplies.
             max_similarity = (normalized[candidates] @ normalized[labeled].T).max(axis=1)
-            uncertainty_rank = stats.rankdata(uncertainty, method="average") / len(uncertainty)
+            selection_signal = bald_signal if acquisition == "bald" else uncertainty
+            uncertainty_rank = stats.rankdata(selection_signal, method="average") / len(selection_signal)
             chosen: list[int] = []
             chosen_uncertainties: list[float] = []
             chosen_diversities: list[float] = []
@@ -774,7 +929,12 @@ def active_learning(
             selected_uncertainty = chosen_uncertainties
             selected_diversity = chosen_diversities
             selected_scores = chosen_scores
-            if uncertainty_weight == 1:
+            if acquisition == "bald":
+                reason = (
+                    "Gaussian BALD-style mutual-information rank with "
+                    f"uncertainty weight {uncertainty_weight:.2f} and cosine-diversity penalty {1 - uncertainty_weight:.2f}"
+                )
+            elif uncertainty_weight == 1:
                 reason = "highest ensemble uncertainty rank"
             elif uncertainty_weight == 0:
                 reason = "highest cosine-distance novelty rank against labeled targets and this batch"
@@ -833,6 +993,9 @@ def active_learning(
         "final_metrics": final_metrics,
         "batches": batches,
         "initial_indices": list(map(int, initial)),
+        "ridge_blend_alpha": ridge_blend_alpha,
+        "incremental_training_updates": training_updates,
+        "update_epochs_per_batch": LIVE_UPDATE_EPOCHS if ridge_blend_alpha is not None else None,
     }
 
 

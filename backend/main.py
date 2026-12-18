@@ -32,6 +32,7 @@ _CACHE_LOCK = Lock()
 LIVE_RUNS: dict[str, dict[str, Any]] = {}
 LIVE_LOCK = Lock()
 LIVE_PREPARED: dict[str, Any] = {}
+LIVE_POLICY_VALIDATION_PATH = ROOT / "public" / "ml_core_policy_validation.json"
 
 
 class LiveRunRequest(BaseModel):
@@ -47,6 +48,26 @@ def split_target_indices(target_count: int, seed: int, fraction: float = 0.2) ->
     if len(set(map(int, train_indices)) & set(map(int, test_indices))):
         raise RuntimeError("train and blind-test target partitions overlap")
     return train_indices, test_indices
+
+
+def live_policy_for_oracle(oracle: str) -> tuple[str, float, str]:
+    """Use a completed, separate validation sweep when present; otherwise use provisional BALD blend."""
+    try:
+        validation = json.loads(LIVE_POLICY_VALIDATION_PATH.read_text(encoding="utf-8"))
+        selected = validation.get("datasets", {}).get(oracle, {}).get("selected_policy")
+        if validation.get("status") == "complete" and selected in {
+            "uncertainty_only", "diversity_only", "bald_plus_diversity"
+        }:
+            choices = {
+                "uncertainty_only": ("uncertainty", 1.0),
+                "diversity_only": ("diversity", 0.0),
+                "bald_plus_diversity": ("bald", 0.7),
+            }
+            acquisition, weight = choices[selected]
+            return acquisition, weight, selected
+    except (OSError, json.JSONDecodeError):
+        pass
+    return "bald", 0.7, "bald_plus_diversity (provisional; 20-seed sweep pending)"
 
 
 def _live_update(run_id: str, update: dict[str, Any]) -> None:
@@ -78,7 +99,8 @@ def _execute_live_run(run_id: str, oracle: str, seed: int) -> None:
         if prepared is None:
             screen = ml.load_screen(dataset, data_dir / ml.FILES[dataset])
             hvg_idx = ml.control_hvgs(screen.control_profiles, len(screen.genes))
-            prior = ml.coexpression_prior(screen, hvg_idx, seed=17)
+            # Match the historical seed-42 co-expression prior used for the strongest reference run.
+            prior = ml.coexpression_prior(screen, hvg_idx, seed=42)
             targets = list(screen.targets)
             all_y = np.stack([screen.delta_by_target[target][hvg_idx] for target in targets])
             by_gene = {gene: prior[index] for index, gene in enumerate(screen.genes)}
@@ -99,11 +121,21 @@ def _execute_live_run(run_id: str, oracle: str, seed: int) -> None:
         x, y = all_x[train_idx], all_y[train_idx]
         test_x, test_y = all_x[test_idx], all_y[test_idx]
         degs = ml.true_deg_sets(screen, test_targets, hvg_idx)
+        alpha_tuning_indices = ml.initial_label_indices(len(x), seed)
+        blend_tuning = ml.tune_live_blend(
+            x[alpha_tuning_indices], y[alpha_tuning_indices],
+            [train_targets[index] for index in alpha_tuning_indices], selected_genes,
+            seed, ml.LIVE_MODEL,
+        )
+        acquisition_policy, acquisition_weight, acquisition_policy_name = live_policy_for_oracle(oracle)
         cancelled = state["cancel"]
         state["progress"] = {"stage": "training", "round": 0, "split": {"initial_pool": len(train_idx), "blind_test": len(test_idx)}}
         active = ml.active_learning(x, y, train_targets, test_x, test_y, test_targets, selected_genes,
-                                    degs, seed, "blend", ml.FAST_MODEL, 0.7,
-                                    progress_callback=lambda update: _live_update(run_id, update), cancel_event=cancelled)
+                                    degs, seed, acquisition_policy, ml.LIVE_MODEL, acquisition_weight,
+                                    progress_callback=lambda update: _live_update(run_id, update), cancel_event=cancelled,
+                                    ridge_blend_alpha=blend_tuning["alpha"],
+                                    uncertainty_calibrator=blend_tuning["calibrator"],
+                                    bald_noise_variance=blend_tuning["bald_noise_variance"])
         initial_count = len(active["initial_indices"])
         initial_idx = np.asarray(active["initial_indices"], dtype=int)
         initial_x, initial_y = x[initial_idx], y[initial_idx]
@@ -118,8 +150,11 @@ def _execute_live_run(run_id: str, oracle: str, seed: int) -> None:
         with LIVE_LOCK:
             state["progress"] = {"stage": "evaluating random baseline", "round": 10}
         random = ml.active_learning(x, y, train_targets, test_x, test_y, test_targets, selected_genes,
-                                    degs, random_seed, "uniform", ml.FAST_MODEL,
-                                    progress_callback=lambda update: None, cancel_event=cancelled)
+                                    degs, random_seed, "uniform", ml.LIVE_MODEL,
+                                    progress_callback=lambda update: None, cancel_event=cancelled,
+                                    ridge_blend_alpha=blend_tuning["alpha"],
+                                    uncertainty_calibrator=blend_tuning["calibrator"],
+                                    bald_noise_variance=blend_tuning["bald_noise_variance"])
         if active["initial_indices"] != random["initial_indices"]:
             raise RuntimeError("Active and Uniform Random did not share their initial labeled set")
         if len(active["batches"]) != 10 or any(len(batch["genes"]) != 20 for batch in active["batches"]):
@@ -139,6 +174,8 @@ def _execute_live_run(run_id: str, oracle: str, seed: int) -> None:
             "oracle": oracle, "seed": seed, "runtime_seconds": time.perf_counter() - started,
             "split": {"train_pool": len(train_idx), "blind_test": len(test_idx), "overlap": 0},
             "initial_labelled": initial_count,
+            "incremental_training_updates": active["incremental_training_updates"],
+            "update_epochs_per_batch": active["update_epochs_per_batch"],
             "stage1_PDS": active["PDS_curve"][0], "control_PDS": control_pds, "perturbation_mean_PDS": mean_pds,
             "ridge_PDS": ridge_pds, "active_ALC_AUC": active["ALC_AUC"],
             "random_ALC_AUC": random["ALC_AUC"],
@@ -149,7 +186,11 @@ def _execute_live_run(run_id: str, oracle: str, seed: int) -> None:
             "delta_pearson_degs": None, "deg_blocker": ml.deg_derivation_summary(screen, test_targets, len(hvg_idx))["blocker"],
             "active_curve": active_curve, "random_curve": random_curve,
             "batches": active["batches"], "calibration_bins": active["final_metrics"].get("calibration_bins", []),
-            "method": "Two-member fast MLP ensemble; greedy 0.7 uncertainty-rank + 0.3 cosine novelty-rank. Uniform Random uses the same seed, split, model, initial set and query budget.",
+            "ridge_blend_alpha": blend_tuning["alpha"],
+            "acquisition_policy": acquisition_policy_name,
+            "alpha_validation": {key: value for key, value in blend_tuning.items() if key != "calibrator"},
+            "model_config": {"ensemble_members": ml.LIVE_MODEL.ensemble_members, "hidden_layer_sizes": list(ml.LIVE_MODEL.hidden_layer_sizes), "max_iter": ml.LIVE_MODEL.max_iter},
+            "method": f"{ml.LIVE_MODEL.ensemble_members}-member, {ml.LIVE_MODEL.max_iter}-epoch initial MLP and bootstrap Ridge ensemble; MLPs warm-update for {ml.LIVE_UPDATE_EPOCHS} passes after each revealed batch using the original training-fitted scaler. Validation-selected alpha={blend_tuning['alpha']:.2f}. Alpha and isotonic uncertainty calibration are fit on a held-out subset of the initial labelled targets only. Policy={acquisition_policy_name} (uncertainty and cosine novelty ranks weighted {acquisition_weight:.2f}/{1-acquisition_weight:.2f}; BALD-style scores use ensemble variance / validation residual variance). Uniform Random has the same selected blend, calibrated uncertainty, seed, split, model and budget.",
             "status": "complete",
         }
         with LIVE_LOCK:
