@@ -15,7 +15,7 @@ export default function Science({ onLogin }: { onLogin: () => void }) {
     <div className="bg-[#f7f8f5] text-zinc-900">
       <section className="mx-auto max-w-5xl px-5 py-16">
         <p className="text-xs font-semibold tracking-[0.18em] text-teal-700 uppercase">The science</p>
-        <h1 className="mt-3 font-serif text-5xl leading-tight tracking-tight">
+        <h1 className="mt-3 font-serif text-4xl leading-tight tracking-tight sm:text-5xl">
           Real pharmacology maths,<br /><span className="text-teal-700 italic">not random animation.</span>
         </h1>
         <p className="mt-6 max-w-3xl text-lg leading-relaxed text-zinc-600">
@@ -118,7 +118,7 @@ export default function Science({ onLogin }: { onLogin: () => void }) {
         </div>
 
         <div className="mt-12 text-center">
-          <button onClick={onLogin} className="inline-flex items-center gap-2 rounded-full bg-zinc-900 px-6 py-3 text-sm font-semibold text-white transition hover:bg-zinc-800">
+          <button onClick={onLogin} aria-label="Sign in and start an experiment" className="inline-flex items-center gap-2 rounded-full bg-zinc-900 px-6 py-3 text-sm font-semibold text-white transition hover:bg-zinc-800">
             Sign in and run an experiment <ArrowRight className="size-4" />
           </button>
         </div>

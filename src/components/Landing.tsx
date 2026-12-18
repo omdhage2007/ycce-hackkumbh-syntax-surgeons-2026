@@ -103,8 +103,8 @@ export default function Landing({ onLogin, onScience }: { onLogin: () => void; o
             <span className="inline-flex items-center gap-2 rounded-full border border-teal-700/25 bg-teal-50 px-3 py-1 text-xs font-medium text-teal-800">
               <HeartPulse className="size-3.5" /> MED-01 · A Flight Simulator for Living Cells
             </span>
-            <h1 className="mt-6 font-serif text-6xl leading-[1.02] tracking-tight sm:text-7xl">
-              Triage virtual perturbations<br />
+            <h1 className="mt-6 font-serif text-4xl leading-[1.08] tracking-tight sm:text-6xl lg:text-7xl lg:leading-[1.02]">
+              Triage virtual perturbations<br className="hidden sm:inline" />
               <span className="text-teal-700 italic">before the bench does.</span>
             </h1>
             <p className="mt-6 max-w-xl text-lg leading-relaxed text-zinc-600">
@@ -113,10 +113,10 @@ export default function Landing({ onLogin, onScience }: { onLogin: () => void; o
               hotspots and top gene shifts, or step into the secondary 3D Explore Lab.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
-              <button onClick={onLogin} className="inline-flex items-center gap-2 rounded-full bg-zinc-900 px-6 py-3 text-sm font-semibold text-white transition hover:bg-zinc-800">
+              <button onClick={onLogin} aria-label="Open Triage UI and sign in" className="inline-flex items-center gap-2 rounded-full bg-zinc-900 px-6 py-3 text-sm font-semibold text-white transition hover:bg-zinc-800">
                 Open Triage UI <ArrowRight className="size-4" />
               </button>
-              <button onClick={onScience} className="inline-flex items-center gap-2 rounded-full border border-zinc-300 bg-white px-6 py-3 text-sm font-semibold text-zinc-900 transition hover:border-zinc-400">
+              <button onClick={onScience} aria-label="Read about the science behind CellScope" className="inline-flex items-center gap-2 rounded-full border border-zinc-300 bg-white px-6 py-3 text-sm font-semibold text-zinc-900 transition hover:border-zinc-400">
                 The science
               </button>
             </div>
@@ -129,7 +129,7 @@ export default function Landing({ onLogin, onScience }: { onLogin: () => void; o
               ))}
             </dl>
           </div>
-          <div className="relative h-[500px] overflow-hidden rounded-[2rem] bg-[#07110f] shadow-[0_40px_90px_-40px_rgba(7,30,25,0.55)]">
+          <div className="relative h-[400px] overflow-hidden rounded-[2rem] bg-[#07110f] shadow-[0_40px_90px_-40px_rgba(7,30,25,0.55)] sm:h-[500px]">
             <CellScene point={HERO_POINT} running />
             <div className="absolute right-4 bottom-4 rounded-2xl border border-white/10 bg-black/45 px-4 py-3 text-zinc-100 backdrop-blur">
               <p className="text-[11px] tracking-wide text-zinc-400 uppercase">Virtual cell · MED-01</p>
@@ -195,7 +195,7 @@ export default function Landing({ onLogin, onScience }: { onLogin: () => void; o
             Sign in with the demo account to open the CRISPRi Biologist Triage UI, swap between
             K562 and RPE1 oracles, or visit the secondary 3D Explore Lab.
           </p>
-          <button onClick={onLogin} className="mt-7 inline-flex items-center gap-2 rounded-full bg-teal-400 px-6 py-3 text-sm font-semibold text-teal-950 transition hover:bg-teal-300">
+          <button onClick={onLogin} aria-label="Sign in to Triage UI" className="mt-7 inline-flex items-center gap-2 rounded-full bg-teal-400 px-6 py-3 text-sm font-semibold text-teal-950 transition hover:bg-teal-300">
             Sign in to Triage UI <ArrowRight className="size-4" />
           </button>
         </div>

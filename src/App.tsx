@@ -123,7 +123,7 @@ export default function App() {
   };
   const light = page === "landing" || page === "science" || page === "login";
   const nav = (
-    <nav className={`sticky top-0 z-40 flex items-center justify-between gap-3 border-b px-5 py-3 backdrop-blur ${light ? "border-zinc-200 bg-[#f7f8f5]/90" : "border-white/10 bg-[#07110f]/90"}`}>
+    <nav className={`sticky top-0 z-40 flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 backdrop-blur sm:px-5 ${light ? "border-zinc-200 bg-[#f7f8f5]/90" : "border-white/10 bg-[#07110f]/90"}`}>
       <button onClick={() => go("landing")} className="flex items-center gap-2.5 text-left">
         <span className={`grid size-9 place-items-center rounded-xl ${light ? "bg-teal-700 text-white" : "bg-teal-400/15 text-teal-300"}`}><FlaskConical className="size-4.5" /></span>
         <span>
@@ -131,12 +131,12 @@ export default function App() {
           <span className={`block text-[11px] ${light ? "text-zinc-500" : "text-zinc-500"}`}>Virtual Cell Laboratory</span>
         </span>
       </button>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <div className={`flex items-center gap-1 rounded-full border p-1 ${light ? "border-zinc-200 bg-white" : "border-white/10 bg-white/[0.04]"}`}>
           {([["landing", Home, "Home"], ["triage", Dna, "Triage UI"], ["lab", Compass, "Explore Lab"], ["analytics", BarChart3, "Analytics"], ["science", BookOpen, "Science"]] as const).map(([p, Icon, label]) => (
             <button key={p} onClick={() => go(p)}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition ${page === p ? "bg-teal-400 text-teal-950" : light ? "text-zinc-600 hover:text-zinc-950" : "text-zinc-400 hover:text-white"}`}>
-              <Icon className="size-4" /><span className="hidden md:inline">{label}</span>
+              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-medium transition sm:px-3.5 sm:text-sm ${page === p ? "bg-teal-400 text-teal-950" : light ? "text-zinc-600 hover:text-zinc-950" : "text-zinc-400 hover:text-white"}`}>
+              <Icon className="size-4" /><span className="hidden sm:inline">{label}</span>
             </button>
           ))}
         </div>
@@ -165,7 +165,7 @@ export default function App() {
     <div className="min-h-screen bg-[#07110f] font-sans text-zinc-100">
       {nav}
 
-      <main className="grid gap-4 p-4 xl:grid-cols-[320px_minmax(0,1fr)_360px]">
+      <main className="grid gap-4 p-4 lg:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[320px_minmax(0,1fr)_360px]">
         {/* Experiment panel */}
         <section className="space-y-4 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
           <div>
@@ -178,6 +178,8 @@ export default function App() {
                   <button
                     key={s.id}
                     onClick={() => selectSubstance(s.id)}
+                    aria-pressed={active}
+                    aria-label={`Select ${s.name}`}
                     className={`w-full rounded-xl border p-3 text-left transition ${active ? "border-teal-300/60 bg-teal-300/10" : "border-white/10 bg-white/[0.03] hover:border-white/25"}`}
                   >
                     <span className="flex items-center gap-2 text-sm font-medium">
@@ -200,7 +202,7 @@ export default function App() {
               type="range" min={0} max={100} value={doseInput}
               onChange={(e) => setDoseInput(Number(e.target.value))}
               className="mt-3 w-full accent-teal-400"
-              aria-label="Concentration"
+              aria-label="Substance concentration dose (0 to 100)"
             />
             <div className="flex justify-between text-[11px] text-zinc-500"><span>None</span><span>Low</span><span>Medium</span><span>High</span></div>
             <p className="mt-2 text-xs text-zinc-500">Normalised dose. Response follows the Hill equation (EC50 {run.substance.ec50}).</p>
@@ -211,6 +213,7 @@ export default function App() {
             <div className="mt-3 flex gap-2">
               <button
                 onClick={() => { if (finished) setIndex(0); setRunning((r) => !r); }}
+                aria-label={running ? "Pause simulation" : finished ? "Run simulation again" : index === 0 ? "Start simulation" : "Resume simulation"}
                 className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-teal-400 px-4 py-2.5 text-sm font-semibold text-teal-950 transition hover:bg-teal-300"
               >
                 {running ? <Pause className="size-4" /> : <Play className="size-4" />}
@@ -218,8 +221,8 @@ export default function App() {
               </button>
               <button
                 onClick={() => { setRunning(false); setIndex(0); }}
+                aria-label="Reset simulation to start"
                 className="grid size-10 place-items-center rounded-xl border border-white/15 text-zinc-300 transition hover:bg-white/10"
-                aria-label="Reset"
               >
                 <RotateCcw className="size-4" />
               </button>
@@ -228,6 +231,8 @@ export default function App() {
               <span>Speed</span>
               {[1, 2, 4].map((s) => (
                 <button key={s} onClick={() => setSpeed(s)}
+                  aria-label={`Set simulation speed to ${s}x`}
+                  aria-pressed={speed === s}
                   className={`rounded-lg px-2.5 py-1 font-medium ${speed === s ? "bg-teal-300/20 text-teal-200" : "bg-white/5 text-zinc-400 hover:bg-white/10"}`}>
                   {s}×
                 </button>
@@ -237,7 +242,8 @@ export default function App() {
             <input
               type="range" min={0} max={run.points.length - 1} value={index}
               onChange={(e) => { setRunning(false); setIndex(Number(e.target.value)); }}
-              className="mt-2 w-full accent-teal-400" aria-label="Timeline"
+              className="mt-2 w-full accent-teal-400" 
+              aria-label="Simulation timeline scrubber (0 to 24 hours)"
             />
           </div>
 
@@ -254,7 +260,7 @@ export default function App() {
         </section>
 
         {/* 3D cell */}
-        <section className="relative min-h-[520px] overflow-hidden rounded-2xl border border-white/10 bg-[radial-gradient(circle_at_50%_42%,rgba(20,184,166,0.16),transparent_55%)]">
+        <section className="relative min-h-[400px] overflow-hidden rounded-2xl border border-white/10 bg-[radial-gradient(circle_at_50%_42%,rgba(20,184,166,0.16),transparent_55%)] sm:min-h-[520px]">
           <div className="absolute top-4 left-4 z-10">
             <p className="text-xs tracking-wide text-zinc-400 uppercase">Digital human cell</p>
             <p className="mt-0.5 text-base font-semibold">Macrophage · immune cell</p>

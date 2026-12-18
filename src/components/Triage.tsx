@@ -84,6 +84,7 @@ export default function Triage({ onOpenExplore }: { onOpenExplore: () => void })
   const [evaluation, setEvaluation] = useState<MlCoreResultsFile | null>(null);
   const [genePredictions, setGenePredictions] = useState<GenePredictionsFile>(EMPTY_GENE_PREDICTIONS);
   const [predictionsLoading, setPredictionsLoading] = useState<boolean>(true);
+  const [pageLoading, setPageLoading] = useState<boolean>(true);
   const [oracle, setOracle] = useState<OracleId>("K562");
   const [round, setRound] = useState<number>(1);
   const [selectedGene, setSelectedGene] = useState<string>("MYC");
@@ -99,6 +100,7 @@ export default function Triage({ onOpenExplore }: { onOpenExplore: () => void })
           setEvaluation(loadedEvaluation);
           setGenePredictions(loadedPredictions);
           setPredictionsLoading(false);
+          setPageLoading(false);
         }
       },
     );
@@ -171,11 +173,30 @@ export default function Triage({ onOpenExplore }: { onOpenExplore: () => void })
     setSelectedGene(gene);
   };
 
+  if (pageLoading) {
+    return (
+      <div className="flex min-h-[calc(100vh-200px)] items-center justify-center">
+        <div className="text-center">
+          <div className="inline-flex items-center gap-3 rounded-2xl border border-white/15 bg-white/[0.045] px-6 py-4 shadow-xl backdrop-blur-xl">
+            <svg className="size-6 animate-spin text-teal-300" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+            </svg>
+            <div className="text-left">
+              <p className="text-sm font-semibold text-zinc-100">Loading Triage UI...</p>
+              <p className="text-xs text-zinc-400">Fetching gene predictions & evaluation data</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#07110f] px-4 py-6 text-zinc-100 sm:px-6">
       <div className="mx-auto max-w-7xl space-y-5">
         {/* Header + Oracle Swap Control */}
-        <header className="flex flex-wrap items-end justify-between gap-4">
+        <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <p className="text-xs font-semibold tracking-[0.18em] text-teal-300 uppercase">
@@ -199,7 +220,7 @@ export default function Triage({ onOpenExplore }: { onOpenExplore: () => void })
               role="group"
               aria-label="Oracle cell line switcher"
             >
-              <span className="px-2.5 text-xs font-medium text-zinc-400">
+              <span className="hidden px-2.5 text-xs font-medium text-zinc-400 sm:inline">
                 Oracle:
               </span>
               {(["K562", "RPE1"] as const).map((id) => {
@@ -223,10 +244,12 @@ export default function Triage({ onOpenExplore }: { onOpenExplore: () => void })
 
             <button
               onClick={onOpenExplore}
+              aria-label="Open secondary Explore Macrophage Lab"
               className="inline-flex items-center gap-2 rounded-xl border border-white/15 px-4 py-2 text-xs font-semibold text-zinc-200 transition hover:bg-white/10"
             >
               <FlaskConical className="size-3.5 text-teal-300" />
-              Explore Macrophage Lab
+              <span className="hidden sm:inline">Explore Macrophage Lab</span>
+              <span className="sm:hidden">Explore Lab</span>
             </button>
           </div>
         </header>
