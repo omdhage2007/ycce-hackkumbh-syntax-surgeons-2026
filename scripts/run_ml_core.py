@@ -37,9 +37,16 @@ from sklearn.preprocessing import StandardScaler
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_DATA_DIR = ROOT / "data" / "replogle_2022"
 DEFAULT_JSON = ROOT / "public" / "ml_core_results.json"
+DEFAULT_GENE_PREDICTIONS = ROOT / "public" / "gene_predictions.json"
 DEFAULT_REPORT = ROOT / "EVAL_REPORT.md"
 SEED = 42
 N_HVG = 2000
+N_EXPORTED_TARGETS = 200
+N_EXPORTED_GENES_PER_DIRECTION = 20
+CONFIDENCE_DEFINITION = (
+    "mean(abs(predicted_delta_y)/(abs(predicted_delta_y)+ensemble_std+1e-12)) "
+    "over selected HVGs; heuristic, not a calibrated probability"
+)
 TEST_FRACTION = 0.2
 N_ENSEMBLE = 3
 N_ACTIVE_ROUNDS = 10
@@ -558,6 +565,55 @@ def score_predictions(
     }
 
 
+def build_gene_prediction_export(
+    targets: list[str],
+    predicted: np.ndarray,
+    uncertainty: np.ndarray,
+    genes: list[str],
+) -> list[dict[str, Any]]:
+    """Export held-out ensemble predictions, ranked by magnitude-to-spread confidence."""
+    assert_finite("gene export predicted delta-y", predicted)
+    assert_finite("gene export uncertainty", uncertainty)
+    if predicted.shape != uncertainty.shape or predicted.shape != (len(targets), len(genes)):
+        raise DataSchemaError(
+            "Gene prediction export dimensions do not match target, gene, and uncertainty labels."
+        )
+
+    rows: list[dict[str, Any]] = []
+    epsilon = 1e-12
+    for target_index, target in enumerate(targets):
+        delta = predicted[target_index]
+        gene_uncertainty = uncertainty[target_index]
+        gene_confidence = np.abs(delta) / (np.abs(delta) + gene_uncertainty + epsilon)
+        target_confidence = float(np.mean(gene_confidence))
+        up_indices = np.flatnonzero(delta > 0)
+        down_indices = np.flatnonzero(delta < 0)
+        up_indices = up_indices[np.argsort(delta[up_indices])[::-1]][:N_EXPORTED_GENES_PER_DIRECTION]
+        down_indices = down_indices[np.argsort(delta[down_indices])][:N_EXPORTED_GENES_PER_DIRECTION]
+
+        def gene_records(indices: np.ndarray) -> list[dict[str, Any]]:
+            return [
+                {
+                    "gene": genes[index],
+                    "delta_y": float(delta[index]),
+                    "uncertainty": float(gene_uncertainty[index]),
+                    "confidence": float(gene_confidence[index]),
+                }
+                for index in indices
+            ]
+
+        rows.append({
+            "target_gene": target,
+            "model_confidence": target_confidence,
+            "predicted_delta_y": {
+                "top_up": gene_records(up_indices),
+                "top_down": gene_records(down_indices),
+            },
+        })
+    rows.sort(key=lambda row: (-row["model_confidence"], row["target_gene"]))
+    return rows[:N_EXPORTED_TARGETS]
+
+
 def active_learning(
     x: np.ndarray,
     y: np.ndarray,
@@ -810,6 +866,13 @@ def evaluate_screen(screen: ScreenData, model_config: ModelConfig) -> dict[str, 
         f"{screen.name}: finished in {time.perf_counter() - screen_started:.1f}s; "
         f"PDS gate={gate_verdict}"
     )
+    gene_predictions = build_gene_prediction_export(
+        test_targets, coexp_pred, coexp_uncertainty, selected_genes,
+    )
+    log_progress(
+        f"{screen.name}: prepared {len(gene_predictions)} held-out gene prediction records "
+        f"for public export"
+    )
 
     return {
         "status": "evaluated",
@@ -843,6 +906,13 @@ def evaluate_screen(screen: ScreenData, model_config: ModelConfig) -> dict[str, 
             "queries_per_round": QUERIES_PER_ROUND,
             "uniform_random_seeds": list(RANDOM_SEEDS),
         },
+        "gene_prediction_export": {
+            "target_split": "held-out test targets only",
+            "ranking": "descending mean per-gene confidence, then target symbol",
+            "confidence_definition": CONFIDENCE_DEFINITION,
+            "per_direction_limit": N_EXPORTED_GENES_PER_DIRECTION,
+        },
+        "gene_predictions": gene_predictions,
         "baselines": baseline_scores,
         "active_learning": active,
         "hard_disqualifier_pass": hard_gate,
@@ -892,6 +962,8 @@ def write_report(results: dict[str, Any], path: Path) -> None:
             f"- Predictor config: {data.get('predictor_config', {}).get('mode', 'standard')} mode; "
             f"{data.get('predictor_config', {}).get('ensemble_members', N_ENSEMBLE)} ensemble members; "
             f"{data['hvg_count']} HVGs; {N_ACTIVE_ROUNDS} rounds; five fixed Random seeds",
+            f"- Held-out gene prediction export: {len(data.get('gene_predictions', []))} targets; up to "
+            f"{N_EXPORTED_GENES_PER_DIRECTION} up and {N_EXPORTED_GENES_PER_DIRECTION} down genes per target",
             "",
             "| Model | PDS ↑ | DES ↑ | delta_pearson_degs ↑ | MAE ↓ | Spearman ρ uncertainty vs error |",
             "|---|---:|---:|---:|---:|---:|",
@@ -953,6 +1025,7 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR)
     parser.add_argument("--json-out", type=Path, default=DEFAULT_JSON)
+    parser.add_argument("--gene-predictions-out", type=Path, default=DEFAULT_GENE_PREDICTIONS)
     parser.add_argument("--report-out", type=Path, default=DEFAULT_REPORT)
     parser.add_argument(
         "--fast",
@@ -999,6 +1072,38 @@ def main() -> int:
         args.json_out.parent.mkdir(parents=True, exist_ok=True)
         args.json_out.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n", encoding="utf-8")
         write_report(result, args.report_out)
+        gene_export = {
+            "schema_version": 1,
+            "status": result["status"],
+            "source": result["source"],
+            "seed": result["seed"],
+            "run_mode": result["run_mode"],
+            "model": "Co-expression MLP deep ensemble",
+            "uncertainty_definition": "sample standard deviation across ensemble members for each target-gene prediction",
+            "confidence_definition": CONFIDENCE_DEFINITION,
+            "target_selection": "top confidence-ranked held-out test targets; maximum 200 per dataset",
+            "gene_selection": "largest positive and most negative predicted delta-y values among selected HVGs",
+            "datasets": {
+                name: {
+                    "dataset": name,
+                    "status": data["status"],
+                    "seed": result["seed"],
+                    "config": data.get("predictor_config", result["predictor_config"]),
+                    "target_split": data.get("gene_prediction_export", {}).get(
+                        "target_split", "held-out test targets only"
+                    ),
+                    "prediction_count": len(data.get("gene_predictions", [])),
+                    "predictions": data.get("gene_predictions", []),
+                }
+                for name, data in result["datasets"].items()
+            },
+        }
+        gene_path = args.gene_predictions_out
+        gene_path.parent.mkdir(parents=True, exist_ok=True)
+        gene_path.write_text(
+            json.dumps(gene_export, indent=2, allow_nan=False) + "\n",
+            encoding="utf-8",
+        )
 
     # Replace stale reports immediately and checkpoint each completed dataset,
     # so a later failure cannot leave older scores presented as current.
@@ -1034,6 +1139,13 @@ def main() -> int:
     save_outputs()
     log_progress(f"Dashboard JSON: {args.json_out}")
     log_progress(f"Evaluation report: {args.report_out}")
+    exported_target_count = sum(
+        len(data.get("gene_predictions", [])) for data in result["datasets"].values()
+    )
+    log_progress(
+        f"Gene predictions JSON: {args.gene_predictions_out} "
+        f"({args.gene_predictions_out.stat().st_size} bytes, {exported_target_count} target genes)"
+    )
     return 0 if result["status"] == "complete" else 2
 
 
