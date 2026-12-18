@@ -669,6 +669,7 @@ def active_learning(
     labeled = list(map(int, initial))
     pool = set(range(len(x))) - set(labeled)
     curve_counts, curve_pds = [], []
+    batches: list[dict[str, Any]] = []
 
     def evaluate_current(
         round_index: int, round_seed: int
@@ -707,6 +708,8 @@ def active_learning(
         candidates = np.array(sorted(pool), dtype=int)
         if acquisition == "uniform":
             selected = rng.choice(candidates, size=min(QUERIES_PER_ROUND, len(candidates)), replace=False)
+            selected_uncertainty = [None] * len(selected)
+            reason = "uniform random acquisition"
         else:
             candidate_models = models
             member_predictions = np.stack([
@@ -722,6 +725,7 @@ def active_learning(
             max_similarity = (normalized[candidates] @ normalized[labeled].T).max(axis=1)
             uncertainty_rank = stats.rankdata(uncertainty, method="average") / len(uncertainty)
             chosen: list[int] = []
+            chosen_uncertainties: list[float] = []
             for _ in range(min(QUERIES_PER_ROUND, len(candidates))):
                 novelty = 1 - max_similarity
                 novelty_rank = stats.rankdata(novelty, method="average") / len(novelty)
@@ -729,13 +733,37 @@ def active_learning(
                 for local_index, selected_index in enumerate(candidates):
                     if int(selected_index) in chosen:
                         acquisition_score[local_index] = -np.inf
-                pick = int(candidates[int(np.argmax(acquisition_score))])
+                pick_local_index = int(np.argmax(acquisition_score))
+                pick = int(candidates[pick_local_index])
                 chosen.append(pick)
+                chosen_uncertainties.append(float(uncertainty[pick_local_index]))
                 max_similarity = np.maximum(
                     max_similarity,
                     normalized[candidates] @ normalized[[pick]].T[:, 0],
                 )
             selected = np.asarray(chosen, dtype=int)
+            selected_uncertainty = chosen_uncertainties
+            if uncertainty_weight == 1:
+                reason = "highest ensemble uncertainty rank"
+            elif uncertainty_weight == 0:
+                reason = "highest cosine-distance novelty rank against labeled targets and this batch"
+            else:
+                reason = (
+                    "highest weighted rank score: "
+                    f"uncertainty weight {uncertainty_weight:.2f}, "
+                    f"diversity weight {1 - uncertainty_weight:.2f}"
+                )
+        batches.append({
+            "round": round_index + 1,
+            "genes": [
+                {
+                    "gene": targets[int(target_index)],
+                    "uncertainty": uncertainty_value,
+                    "reason": reason,
+                }
+                for target_index, uncertainty_value in zip(selected, selected_uncertainty)
+            ],
+        })
         labeled.extend(map(int, selected))
         pool.difference_update(map(int, selected))
 
@@ -768,6 +796,7 @@ def active_learning(
         "PDS_curve": curve_pds,
         "ALC_AUC": auc,
         "final_metrics": final_metrics,
+        "batches": batches,
     }
 
 
@@ -898,6 +927,8 @@ def evaluate_screen(screen: ScreenData, model_config: ModelConfig) -> dict[str, 
     best_name = max(strategy_summary, key=lambda name: strategy_summary[name]["mean_ALC_AUC"] if strategy_summary[name]["mean_ALC_AUC"] is not None else -np.inf)
     selected_runs = strategy_summary[best_name]["runs"]
     active = dict(selected_runs[0])
+    active["batches_seed"] = selected_runs[0]["seed"]
+    active["batches_configuration"] = best_name
     active.pop("seed", None)
     active["seeds"] = list(RANDOM_SEEDS)
     active["ALC_AUC"] = strategy_summary[best_name]["mean_ALC_AUC"]
@@ -911,6 +942,9 @@ def evaluate_screen(screen: ScreenData, model_config: ModelConfig) -> dict[str, 
     active["selected_configuration"] = best_name
     active["selection_rule"] = "Highest mean ALC-AUC across all five fixed seeds; no seed selection."
     active["acquisition_sweep"] = strategy_summary
+    for runs in strategy_summary.values():
+        for run in runs:
+            run.pop("batches", None)
     active["uniform_random_5_seed_summary"] = random_summary
     active["deg_derivation"] = deg_derivation_summary(screen, test_targets, len(hvg_idx))
     active["hard_disqualifier_pass"] = hard_gate
@@ -1047,6 +1081,10 @@ def write_report(results: dict[str, Any], path: Path) -> None:
                 for key, value in active.get("acquisition_sweep", {}).items()
             ),
             f"Acquisition selection: {active.get('selection_rule', 'N/A')}",
+            f"Active acquisition batches: {len(active.get('batches', []))} rounds × "
+            f"{len(active.get('batches', [{}])[0].get('genes', [])) if active.get('batches') else 0} targets "
+            f"(seed {active.get('batches_seed', 'N/A')}, {active.get('batches_configuration', 'N/A')}; "
+            "representative fixed-seed trace)",
             f"DEG derivation: {active.get('deg_derivation', {}).get('blocker') or ('scoreable targets=' + str(active.get('deg_derivation', {}).get('scoreable_targets', 'N/A')))}",
             f"Active-learning final PDS: {_fmt(active['final_metrics']['PDS'])}; Uniform Random final PDS: {_fmt(random['mean_final_PDS'])} ± {_fmt(random['std_final_PDS'])}",
             "",
@@ -1088,6 +1126,82 @@ def write_report(results: dict[str, Any], path: Path) -> None:
     path.write_text("\n".join(lines), encoding="utf-8")
 
 
+def attach_batches_from_existing_results(
+    results_path: Path,
+    report_path: Path,
+    data_dir: Path,
+    model_config: ModelConfig,
+) -> None:
+    """Replay only the selected fixed-seed strategy, preserving saved scores."""
+    results = json.loads(results_path.read_text(encoding="utf-8"))
+    if results.get("status") != "complete" or results.get("run_mode") != model_config.name:
+        raise DataSchemaError(
+            f"Batch-only export requires complete {model_config.name} results in {results_path}."
+        )
+    strategy_config = {
+        "uncertainty_only": ("uncertainty", 1.0),
+        "diversity_only": ("diversity", 0.0),
+        "blend_0.25": ("blend", 0.25),
+        "blend_0.50": ("blend", 0.50),
+        "blend_0.75": ("blend", 0.75),
+    }
+    for name, filename in FILES.items():
+        log_progress(f"{name}: replaying the selected acquisition seed to export batches")
+        screen = load_screen(name, data_dir / filename)
+        active = results["datasets"][name]["active_learning"]
+        configuration = active["selected_configuration"]
+        acquisition, weight = strategy_config[configuration]
+        seed = int(active.get("seeds", RANDOM_SEEDS)[0])
+
+        rng = np.random.default_rng(SEED)
+        all_targets = np.array(screen.targets, dtype=object)
+        permutation = rng.permutation(len(all_targets))
+        n_test = max(1, int(round(len(all_targets) * TEST_FRACTION)))
+        test_indices, train_indices = permutation[:n_test], permutation[n_test:]
+        train_targets = all_targets[train_indices].tolist()
+        test_targets = all_targets[test_indices].tolist()
+        hvg_idx = control_hvgs(screen.control_profiles, len(screen.genes))
+        genes = [screen.genes[index] for index in hvg_idx]
+        deltas = np.stack([screen.delta_by_target[target][hvg_idx] for target in screen.targets])
+        target_to_row = {target: index for index, target in enumerate(screen.targets)}
+        train_y = np.stack([deltas[target_to_row[target]] for target in train_targets])
+        test_y = np.stack([deltas[target_to_row[target]] for target in test_targets])
+        prior = coexpression_prior(screen, hvg_idx)
+        prior_by_gene = {gene: prior[index] for index, gene in enumerate(screen.genes)}
+        train_x = np.stack([
+            prior_by_gene.get(target.upper(), np.zeros(prior.shape[1])) for target in train_targets
+        ])
+        test_x = np.stack([
+            prior_by_gene.get(target.upper(), np.zeros(prior.shape[1])) for target in test_targets
+        ])
+        degs = true_deg_sets(screen, test_targets, hvg_idx)
+
+        replay = active_learning(
+            train_x, train_y, train_targets, test_x, test_y, test_targets,
+            genes, degs, seed=seed, acquisition=acquisition,
+            uncertainty_weight=weight, config=model_config,
+        )
+        selected_run = next(
+            run for run in active["acquisition_sweep"][configuration]["runs"]
+            if run["seed"] == seed
+        )
+        if not np.isclose(replay["ALC_AUC"], selected_run["ALC_AUC"], rtol=0, atol=1e-12):
+            raise DataSchemaError(
+                f"{name}: replay ALC-AUC {replay['ALC_AUC']} does not match saved seed result "
+                f"{selected_run['ALC_AUC']}; refusing to change existing evaluation JSON."
+            )
+        if len(replay["batches"]) != N_ACTIVE_ROUNDS or any(
+            len(batch["genes"]) != QUERIES_PER_ROUND for batch in replay["batches"]
+        ):
+            raise DataSchemaError(f"{name}: acquisition replay did not produce 10 batches of 20 targets.")
+        active["batches"] = replay["batches"]
+        active["batches_seed"] = seed
+        active["batches_configuration"] = configuration
+
+    results_path.write_text(json.dumps(results, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+    write_report(results, report_path)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR)
@@ -1099,8 +1213,23 @@ def main() -> int:
         action="store_true",
         help="Use a smaller two-member predictor ensemble; keeps 2,000 HVGs, all baselines, 10 rounds, and five Random seeds.",
     )
+    parser.add_argument(
+        "--export-batches-only",
+        action="store_true",
+        help="Replay only the selected fixed-seed acquisition strategy and attach its batches to existing matching results.",
+    )
     args = parser.parse_args()
     model_config = FAST_MODEL if args.fast else STANDARD_MODEL
+    if args.export_batches_only:
+        try:
+            attach_batches_from_existing_results(
+                args.json_out, args.report_out, args.data_dir, model_config,
+            )
+        except Exception as exc:
+            log_progress(f"batch-only export failed: {type(exc).__name__}: {exc}")
+            return 2
+        log_progress(f"Batch exports added to {args.json_out}; evaluation scores were preserved.")
+        return 0
     log_progress(
         f"run starting in {model_config.name} mode: {model_config.ensemble_members} ensemble members, "
         f"hidden={model_config.hidden_layer_sizes}, max_iter={model_config.max_iter}, "

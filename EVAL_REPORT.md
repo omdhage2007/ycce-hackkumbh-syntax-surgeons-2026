@@ -30,6 +30,7 @@ Uniform Random PDS ALC-AUC (5 seeds): 0.061181 ± 0.000056
 Best minus Random ALC-AUC: +0.000086
 Acquisition sweep (five-seed mean ALC-AUC): uncertainty_only=0.0613 ± 0.0001; diversity_only=0.0612 ± 0.0001; blend_0.25=0.0611 ± 0.0001; blend_0.50=0.0611 ± 0.0001; blend_0.75=0.0611 ± 0.0001
 Acquisition selection: Highest mean ALC-AUC across all five fixed seeds; no seed selection.
+Active acquisition batches: 10 rounds × 20 targets (seed 11, uncertainty_only; representative fixed-seed trace)
 DEG derivation: No batch/replicate column is present in the source h5ad, so each perturbation has one pseudobulk delta. FDR<=0.05 cannot be estimated from n=1; no scoreable DEG targets.
 Active-learning final PDS: 0.5110; Uniform Random final PDS: 0.5059 ± 0.0021
 
@@ -58,6 +59,7 @@ Uniform Random PDS ALC-AUC (5 seeds): 0.053314 ± 0.000336
 Best minus Random ALC-AUC: +0.000021
 Acquisition sweep (five-seed mean ALC-AUC): uncertainty_only=0.0533 ± 0.0002; diversity_only=0.0532 ± 0.0004; blend_0.25=0.0532 ± 0.0003; blend_0.50=0.0532 ± 0.0003; blend_0.75=0.0531 ± 0.0002
 Acquisition selection: Highest mean ALC-AUC across all five fixed seeds; no seed selection.
+Active acquisition batches: 10 rounds × 20 targets (seed 11, uncertainty_only; representative fixed-seed trace)
 DEG derivation: No batch/replicate column is present in the source h5ad, so each perturbation has one pseudobulk delta. FDR<=0.05 cannot be estimated from n=1; no scoreable DEG targets.
 Active-learning final PDS: 0.5145; Uniform Random final PDS: 0.5149 ± 0.0072
 

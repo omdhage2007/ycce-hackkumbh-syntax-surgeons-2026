@@ -51911,7 +51911,1061 @@
         },
         "hard_disqualifier_pass": true,
         "gate_verdict": "PASS",
-        "gate_note": "Co-expression MLP deep ensemble exceeds Perturbation-Mean PDS on held-out perturbations."
+        "gate_note": "Co-expression MLP deep ensemble exceeds Perturbation-Mean PDS on held-out perturbations.",
+        "batches": [
+          {
+            "round": 1,
+            "genes": [
+              {
+                "gene": "NR2C2AP",
+                "uncertainty": 0.0752884735049894,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "HAUS4",
+                "uncertainty": 0.07479184222241943,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RPL26L1",
+                "uncertainty": 0.06995758776400246,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RAD51",
+                "uncertainty": 0.06964175113507787,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RCC1",
+                "uncertainty": 0.06841699752488677,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "MRPS34",
+                "uncertainty": 0.0682704463484703,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "EIF4B",
+                "uncertainty": 0.06796795318840879,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "EIF2B2",
+                "uncertainty": 0.06419954130933404,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "SEPSECS",
+                "uncertainty": 0.063860804299758,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "GUK1",
+                "uncertainty": 0.06360291933354906,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "WDR24",
+                "uncertainty": 0.06351759622399819,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "SARS2",
+                "uncertainty": 0.06310468582045539,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "HDAC3",
+                "uncertainty": 0.062060336031058295,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "PPP2R1A",
+                "uncertainty": 0.06190515228543124,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "CENPJ",
+                "uncertainty": 0.06189213587342273,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "PPIA",
+                "uncertainty": 0.061702306247230276,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "SAMM50",
+                "uncertainty": 0.061483289010840464,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "SRSF2",
+                "uncertainty": 0.06131272661121956,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "SF3A1",
+                "uncertainty": 0.06076091323560933,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "MEX3A",
+                "uncertainty": 0.060258808947331904,
+                "reason": "highest ensemble uncertainty rank"
+              }
+            ]
+          },
+          {
+            "round": 2,
+            "genes": [
+              {
+                "gene": "HIST2H2AC",
+                "uncertainty": 0.06748181107189906,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "NDC80",
+                "uncertainty": 0.06657167527980902,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "MLST8",
+                "uncertainty": 0.06544951669852372,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "PRMT5",
+                "uncertainty": 0.06313523415804029,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "TERF2",
+                "uncertainty": 0.06298741947211814,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "AQR",
+                "uncertainty": 0.06264052240147273,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "POLR1C",
+                "uncertainty": 0.06023560891756363,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "DONSON",
+                "uncertainty": 0.05998829855824157,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "COG8",
+                "uncertainty": 0.05976727532735386,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "TUBGCP6",
+                "uncertainty": 0.05971953391493895,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "HINFP",
+                "uncertainty": 0.05937793229501629,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "PSTK",
+                "uncertainty": 0.05844286151376515,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "ATR",
+                "uncertainty": 0.0579888668566921,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "DNM1",
+                "uncertainty": 0.05788297350637153,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "PPRC1",
+                "uncertainty": 0.057413824607089325,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "TUT1",
+                "uncertainty": 0.0573659800650547,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "CPSF4",
+                "uncertainty": 0.05731666869943578,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "NFRKB",
+                "uncertainty": 0.05721470983868106,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "ABCB7",
+                "uncertainty": 0.057128117030447935,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "METAP2",
+                "uncertainty": 0.05689106728631021,
+                "reason": "highest ensemble uncertainty rank"
+              }
+            ]
+          },
+          {
+            "round": 3,
+            "genes": [
+              {
+                "gene": "LUC7L3",
+                "uncertainty": 0.10119393911031077,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "POLR2E",
+                "uncertainty": 0.08180184025406427,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RPS7",
+                "uncertainty": 0.07622538321556928,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "POLR2G",
+                "uncertainty": 0.07219755088544029,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "PMF1",
+                "uncertainty": 0.07162160934187049,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "WBP1",
+                "uncertainty": 0.07005027490084409,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "INO80",
+                "uncertainty": 0.06918546883834129,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "GLI4",
+                "uncertainty": 0.06854251747186044,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "KIF23",
+                "uncertainty": 0.06822193340101232,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "WDR18",
+                "uncertainty": 0.06794961554747578,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RPL19",
+                "uncertainty": 0.06542446976795128,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "NEDD8",
+                "uncertainty": 0.06490858653137048,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "OSGEP",
+                "uncertainty": 0.06485151883149504,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "NDUFB3",
+                "uncertainty": 0.06435635935226532,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "PGD",
+                "uncertainty": 0.06376548869625129,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "PRPF4",
+                "uncertainty": 0.06351603525132474,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "MED28",
+                "uncertainty": 0.06268074632032003,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RNF40",
+                "uncertainty": 0.06263856632462315,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "ELP2",
+                "uncertainty": 0.06138017507594868,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "CEP85",
+                "uncertainty": 0.061076064795198885,
+                "reason": "highest ensemble uncertainty rank"
+              }
+            ]
+          },
+          {
+            "round": 4,
+            "genes": [
+              {
+                "gene": "GTF3C6",
+                "uncertainty": 0.0894984591988196,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RPL32",
+                "uncertainty": 0.08404929549312373,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RPSA",
+                "uncertainty": 0.08131921791845322,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RPS23",
+                "uncertainty": 0.08028648368516457,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "TOMM20",
+                "uncertainty": 0.07853379883307963,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RPL5",
+                "uncertainty": 0.07559474651582365,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "PSMB2",
+                "uncertainty": 0.07536341777025629,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RPS13",
+                "uncertainty": 0.07458723350081815,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "AKIRIN2",
+                "uncertainty": 0.07251353023990222,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RPL15",
+                "uncertainty": 0.07176626676922267,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "ATP6V1D",
+                "uncertainty": 0.07012710151773412,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "TRA2B",
+                "uncertainty": 0.06831110807619774,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "MRPS16",
+                "uncertainty": 0.06678632668755656,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "SYMPK",
+                "uncertainty": 0.06612260542322042,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "TUBD1",
+                "uncertainty": 0.06560232414975249,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "IMPDH2",
+                "uncertainty": 0.06541860333902232,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "IMP4",
+                "uncertainty": 0.06535505502672194,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "XPO5",
+                "uncertainty": 0.06527416787677312,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "ANLN",
+                "uncertainty": 0.06517692465577167,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "EIF3E",
+                "uncertainty": 0.06422365844854636,
+                "reason": "highest ensemble uncertainty rank"
+              }
+            ]
+          },
+          {
+            "round": 5,
+            "genes": [
+              {
+                "gene": "NIP7",
+                "uncertainty": 0.0995072509869741,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "SMARCE1",
+                "uncertainty": 0.09641552766027381,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "FTSJ3",
+                "uncertainty": 0.09048872746476601,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "DDX49",
+                "uncertainty": 0.08699446323149598,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "POLR1B",
+                "uncertainty": 0.08663610920317644,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "TTC4",
+                "uncertainty": 0.08216638497392682,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RTF1",
+                "uncertainty": 0.08072097797499453,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "MED31",
+                "uncertainty": 0.07963180689820072,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "SUMO2",
+                "uncertainty": 0.0794614762512441,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "MCMBP",
+                "uncertainty": 0.07828500085905397,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "THOC1",
+                "uncertainty": 0.07699203086599865,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "CLTC",
+                "uncertainty": 0.07665325161134995,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RPL35A",
+                "uncertainty": 0.07632518563044412,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "POLR2D",
+                "uncertainty": 0.07523712645417714,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "ICE1",
+                "uncertainty": 0.07345955540147257,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "TIMM9",
+                "uncertainty": 0.07323021810721844,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "MRPL1",
+                "uncertainty": 0.07154401315205856,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "TRAPPC4",
+                "uncertainty": 0.07150443120810462,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "TFB2M",
+                "uncertainty": 0.07121115691749598,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "ZNF574",
+                "uncertainty": 0.07120572095487046,
+                "reason": "highest ensemble uncertainty rank"
+              }
+            ]
+          },
+          {
+            "round": 6,
+            "genes": [
+              {
+                "gene": "MZF1",
+                "uncertainty": 0.08459744522919269,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "ANKRD11",
+                "uncertainty": 0.08344274689911586,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "TRAIP",
+                "uncertainty": 0.07990613208130182,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "IARS",
+                "uncertainty": 0.07175699146312818,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "CEP192",
+                "uncertainty": 0.06672325886474491,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "MTPAP",
+                "uncertainty": 0.06667047418205811,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "ZC3H8",
+                "uncertainty": 0.06637296346336738,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "GEMIN6",
+                "uncertainty": 0.06599947910692464,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "PPA1",
+                "uncertainty": 0.0657262897406916,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "PTBP1",
+                "uncertainty": 0.06553416565052109,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "DICER1",
+                "uncertainty": 0.0643734534556059,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "COQ4",
+                "uncertainty": 0.06379593385690345,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "TOE1",
+                "uncertainty": 0.0634732957662345,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "NSRP1",
+                "uncertainty": 0.06304932829328913,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "BMS1",
+                "uncertainty": 0.061241435112299174,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "MRPS9",
+                "uncertainty": 0.06090615911769783,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "MFAP1",
+                "uncertainty": 0.06080084046984698,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "EP400",
+                "uncertainty": 0.060425309325999765,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RPS25",
+                "uncertainty": 0.060415577030209555,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "MAK16",
+                "uncertainty": 0.06003854545819333,
+                "reason": "highest ensemble uncertainty rank"
+              }
+            ]
+          },
+          {
+            "round": 7,
+            "genes": [
+              {
+                "gene": "CCT4",
+                "uncertainty": 0.10544243953888968,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "HAUS6",
+                "uncertainty": 0.09687269204322498,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "NOL6",
+                "uncertainty": 0.08197626404192962,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "NOP9",
+                "uncertainty": 0.08097954091227372,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "NPM1",
+                "uncertainty": 0.08092430912817337,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "NDUFAF3",
+                "uncertainty": 0.08086914173669325,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RTCB",
+                "uncertainty": 0.07880400420337957,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "EXOSC5",
+                "uncertainty": 0.07831197498540077,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "PSMB5",
+                "uncertainty": 0.07644955226371962,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "CCNK",
+                "uncertainty": 0.07343074442956596,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "NPM3",
+                "uncertainty": 0.07131236670087897,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RPL29",
+                "uncertainty": 0.06903738358619667,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "METTL1",
+                "uncertainty": 0.0688377760802413,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "HNRNPM",
+                "uncertainty": 0.0675603576321201,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "PIK3C3",
+                "uncertainty": 0.06647481833940332,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "DNAJC19",
+                "uncertainty": 0.06581173488607303,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "LSM10",
+                "uncertainty": 0.0655496974540786,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "INTS4",
+                "uncertainty": 0.06534682836045388,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "PPP1R12A",
+                "uncertainty": 0.06414961501170474,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "CCDC130",
+                "uncertainty": 0.06317399138770309,
+                "reason": "highest ensemble uncertainty rank"
+              }
+            ]
+          },
+          {
+            "round": 8,
+            "genes": [
+              {
+                "gene": "RPL28",
+                "uncertainty": 0.07638891353209641,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RPL17",
+                "uncertainty": 0.06903735954435976,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "SNW1",
+                "uncertainty": 0.06723449071998629,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "WDR43",
+                "uncertainty": 0.06665152548232521,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RNPS1",
+                "uncertainty": 0.06328403759678762,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "EEF1A1",
+                "uncertainty": 0.0625969061862549,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "PSMA4",
+                "uncertainty": 0.06259255602863822,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "POLR3B",
+                "uncertainty": 0.060155974454788194,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "EFTUD2",
+                "uncertainty": 0.05882346800111678,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "NOP2",
+                "uncertainty": 0.05786297379654161,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "PHF5A",
+                "uncertainty": 0.057132805163530635,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "AURKB",
+                "uncertainty": 0.05576200989522435,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "PAFAH1B1",
+                "uncertainty": 0.05499017241775196,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "TUBA1C",
+                "uncertainty": 0.0546680835569486,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "SNAPC4",
+                "uncertainty": 0.054182418515473826,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "KRI1",
+                "uncertainty": 0.053663478215082,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RPL6",
+                "uncertainty": 0.053532984747340924,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "NELFA",
+                "uncertainty": 0.053474275045705975,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "MED8",
+                "uncertainty": 0.05314215126986645,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "VPS37A",
+                "uncertainty": 0.052556516763170136,
+                "reason": "highest ensemble uncertainty rank"
+              }
+            ]
+          },
+          {
+            "round": 9,
+            "genes": [
+              {
+                "gene": "VCP",
+                "uncertainty": 0.09326104196910788,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RPL23",
+                "uncertainty": 0.08718791647546716,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "KDM2A",
+                "uncertainty": 0.0863426945161002,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "PPP1R8",
+                "uncertainty": 0.08546759661210589,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "WDR83OS",
+                "uncertainty": 0.08294906621261551,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "XPO1",
+                "uncertainty": 0.08284015901482807,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RPS19",
+                "uncertainty": 0.08120854599813399,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "PRELID1",
+                "uncertainty": 0.07924188028044604,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "SLU7",
+                "uncertainty": 0.07834465135956578,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "ORC5",
+                "uncertainty": 0.07733962825101352,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "BRD8",
+                "uncertainty": 0.07256341633715388,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "YARS2",
+                "uncertainty": 0.07034393011908534,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "TIMM10",
+                "uncertainty": 0.0699946861529184,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "POLR2L",
+                "uncertainty": 0.06884141388400372,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "N6AMT1",
+                "uncertainty": 0.0676569681821036,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "CCDC86",
+                "uncertainty": 0.06742378967701873,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "CCDC84",
+                "uncertainty": 0.06606811232580666,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "H2AFX",
+                "uncertainty": 0.06520713326683368,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "HEATR1",
+                "uncertainty": 0.06502195923589846,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "EIF2B4",
+                "uncertainty": 0.06462880715116612,
+                "reason": "highest ensemble uncertainty rank"
+              }
+            ]
+          },
+          {
+            "round": 10,
+            "genes": [
+              {
+                "gene": "IFITM2",
+                "uncertainty": 0.0798355277419941,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "SKA1",
+                "uncertainty": 0.07498044407095178,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "WDR4",
+                "uncertainty": 0.07410235111511075,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RBMXL1",
+                "uncertainty": 0.07389404137439436,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "CDK2",
+                "uncertainty": 0.07329191788267206,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "H2AFZ",
+                "uncertainty": 0.07265487629969539,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "CDC7",
+                "uncertainty": 0.07231201541770008,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "CAPZB",
+                "uncertainty": 0.06834154231847182,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "SNRPB",
+                "uncertainty": 0.06813221996700283,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "TONSL",
+                "uncertainty": 0.06798387504803982,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "PABPC1",
+                "uncertainty": 0.06553710136734882,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "LRPPRC",
+                "uncertainty": 0.06488622327845979,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "NUBP1",
+                "uncertainty": 0.06436931654593996,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "ZNF207",
+                "uncertainty": 0.06424954495171417,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "SLC25A3",
+                "uncertainty": 0.06237095363939373,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "GINS2",
+                "uncertainty": 0.062081110750853395,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "EXOC2",
+                "uncertainty": 0.06125328339908634,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "SPDL1",
+                "uncertainty": 0.06115084093157919,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "GTF3A",
+                "uncertainty": 0.060336258808184655,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RNPC3",
+                "uncertainty": 0.05950180956630753,
+                "reason": "highest ensemble uncertainty rank"
+              }
+            ]
+          }
+        ],
+        "batches_seed": 11,
+        "batches_configuration": "uncertainty_only"
       },
       "hard_disqualifier_pass": true,
       "gate_verdict": "PASS"
@@ -103803,7 +104857,1061 @@
         },
         "hard_disqualifier_pass": true,
         "gate_verdict": "PASS",
-        "gate_note": "Co-expression MLP deep ensemble exceeds Perturbation-Mean PDS on held-out perturbations."
+        "gate_note": "Co-expression MLP deep ensemble exceeds Perturbation-Mean PDS on held-out perturbations.",
+        "batches": [
+          {
+            "round": 1,
+            "genes": [
+              {
+                "gene": "YTHDC1",
+                "uncertainty": 0.1693088388148002,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "STRIP1",
+                "uncertainty": 0.15346422960290895,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "MAGOH",
+                "uncertainty": 0.14210313100855693,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "CYREN",
+                "uncertainty": 0.1387724827414467,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "NUP93",
+                "uncertainty": 0.13734289079313075,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "NUP160",
+                "uncertainty": 0.13166549802311556,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "EXOSC6",
+                "uncertainty": 0.13048198034107603,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "URB1",
+                "uncertainty": 0.12648792146343957,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "C5orf30",
+                "uncertainty": 0.12377118077271186,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "PDCD11",
+                "uncertainty": 0.12278931259252229,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "NLE1",
+                "uncertainty": 0.11983813892997983,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "PPIL2",
+                "uncertainty": 0.11972675068427743,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "ZDHHC7",
+                "uncertainty": 0.11938158978538269,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RPL36",
+                "uncertainty": 0.11902497951006535,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "NUP85",
+                "uncertainty": 0.1190020867084672,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "THOC3",
+                "uncertainty": 0.11766600677654347,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "CMTR2",
+                "uncertainty": 0.11685220035499165,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "EIF2B5",
+                "uncertainty": 0.11289429760500633,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "AP2M1",
+                "uncertainty": 0.11273077858712542,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "UBE2H",
+                "uncertainty": 0.11257008826382196,
+                "reason": "highest ensemble uncertainty rank"
+              }
+            ]
+          },
+          {
+            "round": 2,
+            "genes": [
+              {
+                "gene": "WDR46",
+                "uncertainty": 0.17994420400297628,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "CD3EAP",
+                "uncertainty": 0.16766830252552276,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "NAPG",
+                "uncertainty": 0.15442978158811327,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "DHX30",
+                "uncertainty": 0.14923257905991746,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "CACNB3",
+                "uncertainty": 0.1483991628409937,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "PRPF39",
+                "uncertainty": 0.1448476959294672,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "MALSU1",
+                "uncertainty": 0.14173183223566085,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "SRFBP1",
+                "uncertainty": 0.14164613076446142,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "THOC7",
+                "uncertainty": 0.14111445091956573,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "ZNRD1",
+                "uncertainty": 0.14072295069788904,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "ZBTB17",
+                "uncertainty": 0.14054090326269478,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "SPTSSA",
+                "uncertainty": 0.1393129550842613,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "DSN1",
+                "uncertainty": 0.13513130659286876,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "PCM1",
+                "uncertainty": 0.13511951786318252,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "PSMD6",
+                "uncertainty": 0.13447406243088614,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "PSMC1",
+                "uncertainty": 0.13429333029596754,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "CENPJ",
+                "uncertainty": 0.13388503112797376,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "QARS",
+                "uncertainty": 0.13296532913314832,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "NEDD1",
+                "uncertainty": 0.13262636528555508,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RPS29",
+                "uncertainty": 0.13222914260434263,
+                "reason": "highest ensemble uncertainty rank"
+              }
+            ]
+          },
+          {
+            "round": 3,
+            "genes": [
+              {
+                "gene": "UBE2D3",
+                "uncertainty": 0.16374772853216887,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "SLC35B1",
+                "uncertainty": 0.139335820722378,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "MED22",
+                "uncertainty": 0.13636259956604113,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "PHB",
+                "uncertainty": 0.13312034715766105,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "DMAP1",
+                "uncertainty": 0.13009877589947844,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "MAU2",
+                "uncertainty": 0.12986214051601297,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "PSMC2",
+                "uncertainty": 0.12506643107567908,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "PSMB3",
+                "uncertainty": 0.12307556073237079,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "MVD",
+                "uncertainty": 0.12089657296046752,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "SRP54",
+                "uncertainty": 0.12068047569198477,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "DERL2",
+                "uncertainty": 0.11933738492191237,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "DPH6",
+                "uncertainty": 0.11823221966640797,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "ANKRD39",
+                "uncertainty": 0.11724611260411938,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "GTF3C3",
+                "uncertainty": 0.11705237156511931,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "UPF2",
+                "uncertainty": 0.11663910747520972,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "INTS5",
+                "uncertainty": 0.1163871002229261,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "PMF1",
+                "uncertainty": 0.11604468601959644,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "EIF3J",
+                "uncertainty": 0.1158065452123095,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "CAST",
+                "uncertainty": 0.11545255184797787,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RRS1",
+                "uncertainty": 0.1154167054550897,
+                "reason": "highest ensemble uncertainty rank"
+              }
+            ]
+          },
+          {
+            "round": 4,
+            "genes": [
+              {
+                "gene": "EXOC4",
+                "uncertainty": 0.17531670315626738,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "SCNM1",
+                "uncertainty": 0.17292488394915412,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "NUP155",
+                "uncertainty": 0.16691097417727843,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "LTV1",
+                "uncertainty": 0.16499293881445387,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "IPO9",
+                "uncertainty": 0.16247725222574572,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "MRPS7",
+                "uncertainty": 0.1614763131742482,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "LDB1",
+                "uncertainty": 0.16081889416375492,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "SRP19",
+                "uncertainty": 0.15747989745450666,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "NFS1",
+                "uncertainty": 0.1572520520337989,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "DLD",
+                "uncertainty": 0.1545380440910059,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "NAF1",
+                "uncertainty": 0.15200513142528121,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "PPWD1",
+                "uncertainty": 0.1465859656833543,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RPL13A",
+                "uncertainty": 0.14627917132916765,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "MOK",
+                "uncertainty": 0.1434077443619034,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "COTL1",
+                "uncertainty": 0.1428478032586409,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "MRPS26",
+                "uncertainty": 0.14279054794636928,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "EIF2S2",
+                "uncertainty": 0.1422054113447959,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "NUP62",
+                "uncertainty": 0.14219588211134396,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "PRPF31",
+                "uncertainty": 0.14196668349389327,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "EMC1",
+                "uncertainty": 0.14013295214843022,
+                "reason": "highest ensemble uncertainty rank"
+              }
+            ]
+          },
+          {
+            "round": 5,
+            "genes": [
+              {
+                "gene": "MED27",
+                "uncertainty": 0.16647371993084809,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "USP14",
+                "uncertainty": 0.16167725861924512,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "MRPS9",
+                "uncertainty": 0.15342900860293815,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "ATXN10",
+                "uncertainty": 0.15208526257513383,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "EIF4B",
+                "uncertainty": 0.14947554767083965,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "CPSF2",
+                "uncertainty": 0.14226902901131,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RCL1",
+                "uncertainty": 0.14019665967335004,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "ECD",
+                "uncertainty": 0.1349075455217896,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "OPA1",
+                "uncertainty": 0.13381953185290812,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "NPM1",
+                "uncertainty": 0.13248710992446372,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RPL15",
+                "uncertainty": 0.132218160074715,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "KIF4A",
+                "uncertainty": 0.13088989120490394,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "GLB1",
+                "uncertainty": 0.1296739428755752,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "DDX20",
+                "uncertainty": 0.1272366037175312,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "BUD23",
+                "uncertainty": 0.12641090288273255,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RPL18",
+                "uncertainty": 0.1244725952844893,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "NOP2",
+                "uncertainty": 0.12333140805527168,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "ZC3H4",
+                "uncertainty": 0.12300798549080308,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "EEF1G",
+                "uncertainty": 0.12300371082198965,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "EIF4A1",
+                "uncertainty": 0.12291258995623264,
+                "reason": "highest ensemble uncertainty rank"
+              }
+            ]
+          },
+          {
+            "round": 6,
+            "genes": [
+              {
+                "gene": "ZBTB4",
+                "uncertainty": 0.20065896266540828,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "NSMCE1",
+                "uncertainty": 0.20060101134514788,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "YARS2",
+                "uncertainty": 0.17174733492004574,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "MRPS2",
+                "uncertainty": 0.14691722326812368,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "NAA20",
+                "uncertainty": 0.14342001686741104,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "DHX29",
+                "uncertainty": 0.1344313944290705,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "PSMD14",
+                "uncertainty": 0.1315145823601502,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "COQ4",
+                "uncertainty": 0.12683813281644027,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RPS23",
+                "uncertainty": 0.12571172160341795,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RPS4X",
+                "uncertainty": 0.12329601585115006,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "PSMG2",
+                "uncertainty": 0.12218035230155044,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "MRPL19",
+                "uncertainty": 0.12209351979664121,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "DDX19A",
+                "uncertainty": 0.11934021310576227,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "SP1",
+                "uncertainty": 0.11871099213290924,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "MED17",
+                "uncertainty": 0.11847106305257288,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "MRPL4",
+                "uncertainty": 0.11741761743718387,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "NPM3",
+                "uncertainty": 0.11544858238346994,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "WDR18",
+                "uncertainty": 0.11496763485797029,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "HSF1",
+                "uncertainty": 0.11244731164014965,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "PPIE",
+                "uncertainty": 0.11237789768312664,
+                "reason": "highest ensemble uncertainty rank"
+              }
+            ]
+          },
+          {
+            "round": 7,
+            "genes": [
+              {
+                "gene": "COPS4",
+                "uncertainty": 0.14937091468940758,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "MRPL43",
+                "uncertainty": 0.14637208006419367,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "EEF1A1",
+                "uncertainty": 0.13153895121191897,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RPS16",
+                "uncertainty": 0.1264608966498592,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "GTF2H3",
+                "uncertainty": 0.12642506291718322,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "NDUFB7",
+                "uncertainty": 0.1247917355215623,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "LARS2",
+                "uncertainty": 0.12444835234218617,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RPF2",
+                "uncertainty": 0.12405277864672828,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "TMEM127",
+                "uncertainty": 0.12397358258814582,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "COX7C",
+                "uncertainty": 0.12376222513355248,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RAD21",
+                "uncertainty": 0.12343146751691947,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "EEF2",
+                "uncertainty": 0.1224636813181807,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "TUBGCP2",
+                "uncertainty": 0.1213454622231316,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "MBNL1",
+                "uncertainty": 0.12026077713281719,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "IMP4",
+                "uncertainty": 0.11987470135422879,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "SNAPC2",
+                "uncertainty": 0.11714887474191232,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RBMX",
+                "uncertainty": 0.11705934854805683,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "UQCRH",
+                "uncertainty": 0.11641573122660416,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RPL13",
+                "uncertainty": 0.11616629361069682,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "THOC6",
+                "uncertainty": 0.11573546089972331,
+                "reason": "highest ensemble uncertainty rank"
+              }
+            ]
+          },
+          {
+            "round": 8,
+            "genes": [
+              {
+                "gene": "WDR74",
+                "uncertainty": 0.17581774969439415,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RPS5",
+                "uncertainty": 0.1526924796247916,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "DCTN1",
+                "uncertainty": 0.13907769179320872,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "KRT10",
+                "uncertainty": 0.1354925012305353,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RPL5",
+                "uncertainty": 0.13438497188357473,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RPRD1B",
+                "uncertainty": 0.1323594754651607,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "PSMD8",
+                "uncertainty": 0.12833661666883237,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "SCD",
+                "uncertainty": 0.12801386012815594,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "ZRSR2",
+                "uncertainty": 0.12774135678729584,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "ATP2A2",
+                "uncertainty": 0.12766701250704696,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "REV3L",
+                "uncertainty": 0.12529126982716113,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RUVBL2",
+                "uncertainty": 0.12334813374387638,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "ATP6AP1",
+                "uncertainty": 0.12304342166577725,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "MAD2L2",
+                "uncertainty": 0.12302960857662976,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RRN3",
+                "uncertainty": 0.12240398848762123,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "MRPS28",
+                "uncertainty": 0.1222147106886282,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "TOMM40",
+                "uncertainty": 0.12184639432435992,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "TIMM13",
+                "uncertainty": 0.12061882462462847,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "AAR2",
+                "uncertainty": 0.11881314117993003,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "GTF2H1",
+                "uncertainty": 0.1186180784776859,
+                "reason": "highest ensemble uncertainty rank"
+              }
+            ]
+          },
+          {
+            "round": 9,
+            "genes": [
+              {
+                "gene": "UNC45A",
+                "uncertainty": 0.14513478144450226,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "COG1",
+                "uncertainty": 0.14048922461013597,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "ZNHIT2",
+                "uncertainty": 0.13461614468332328,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "LSM7",
+                "uncertainty": 0.13225706203311463,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "PPP1CA",
+                "uncertainty": 0.13214408998712446,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "TFB2M",
+                "uncertainty": 0.12744679801394215,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "TLN1",
+                "uncertainty": 0.12575912057855634,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RPL26",
+                "uncertainty": 0.12422705998542989,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "AFG3L2",
+                "uncertainty": 0.1216037678245834,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "PSMA3",
+                "uncertainty": 0.12038061997252446,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "TFRC",
+                "uncertainty": 0.11717962302779973,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "SARNP",
+                "uncertainty": 0.11701527013885876,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RPS9",
+                "uncertainty": 0.11516228758668162,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "SNRNP25",
+                "uncertainty": 0.11495102806485624,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "NUFIP1",
+                "uncertainty": 0.11468069686802936,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "DCTN3",
+                "uncertainty": 0.11413060497855762,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "TUBB",
+                "uncertainty": 0.1136843076422246,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "SS18L2",
+                "uncertainty": 0.11285808603744973,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "GFER",
+                "uncertainty": 0.11036940615968051,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RPS15",
+                "uncertainty": 0.11028194407107207,
+                "reason": "highest ensemble uncertainty rank"
+              }
+            ]
+          },
+          {
+            "round": 10,
+            "genes": [
+              {
+                "gene": "RBM12",
+                "uncertainty": 0.16036733379210938,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "EIF1",
+                "uncertainty": 0.14186002940415277,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "IK",
+                "uncertainty": 0.1366732496930501,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "CCT2",
+                "uncertainty": 0.1325957455920163,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "DNM2",
+                "uncertainty": 0.13092376579854892,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "HDAC3",
+                "uncertainty": 0.12513913731536988,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "INTS1",
+                "uncertainty": 0.12406942128371368,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "SASS6",
+                "uncertainty": 0.12224469434419931,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "ERH",
+                "uncertainty": 0.12034014598515459,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "CCT5",
+                "uncertainty": 0.12022353947763263,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RPL4",
+                "uncertainty": 0.1201231119676382,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RPUSD3",
+                "uncertainty": 0.11852267711300869,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "PPP1R11",
+                "uncertainty": 0.11758082189538305,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "EXOSC7",
+                "uncertainty": 0.1168711084176399,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "MEN1",
+                "uncertainty": 0.11598608321759646,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "ARF4",
+                "uncertainty": 0.1087433880354088,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "TKT",
+                "uncertainty": 0.1076577270259562,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "EXOC7",
+                "uncertainty": 0.10710381620650423,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "RPL7L1",
+                "uncertainty": 0.10435617633463866,
+                "reason": "highest ensemble uncertainty rank"
+              },
+              {
+                "gene": "SMARCC1",
+                "uncertainty": 0.10425857011487304,
+                "reason": "highest ensemble uncertainty rank"
+              }
+            ]
+          }
+        ],
+        "batches_seed": 11,
+        "batches_configuration": "uncertainty_only"
       },
       "hard_disqualifier_pass": true,
       "gate_verdict": "PASS"
