@@ -16,9 +16,10 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import sys
+import time
 import warnings
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -45,6 +46,26 @@ N_ACTIVE_ROUNDS = 10
 QUERIES_PER_ROUND = 20
 RANDOM_SEEDS = (11, 22, 33, 44, 55)
 ALPHA = 10.0
+RUN_STARTED = time.perf_counter()
+
+
+@dataclass(frozen=True)
+class ModelConfig:
+    name: str
+    ensemble_members: int
+    hidden_layer_sizes: tuple[int, ...]
+    max_iter: int
+    n_iter_no_change: int
+
+
+STANDARD_MODEL = ModelConfig("standard", N_ENSEMBLE, (64, 32), 60, 7)
+FAST_MODEL = ModelConfig("fast", 2, (24, 12), 20, 4)
+
+
+def log_progress(message: str) -> None:
+    timestamp = datetime.now().astimezone().isoformat(timespec="seconds")
+    elapsed = time.perf_counter() - RUN_STARTED
+    print(f"[{timestamp} +{elapsed:,.1f}s] {message}", flush=True)
 
 FILES = {
     "K562_essential": "K562_essential_normalized_bulk_01.h5ad",
@@ -160,22 +181,25 @@ def load_screen(name: str, path: Path) -> ScreenData:
         raise FileNotFoundError(f"Missing {path}. Run: python3 scripts/download_data.py")
     adata = ad.read_h5ad(path)
     adata.var_names_make_unique()
-    print(f"  schema shape={adata.shape}", flush=True)
-    print(f"  obs_names head={list(adata.obs_names[:5])}", flush=True)
-    print(f"  var_names head={list(adata.var_names[:5])}", flush=True)
-    print(f"  var columns={list(adata.var.columns)}", flush=True)
+    log_progress(f"{name}: schema shape={adata.shape}")
+    log_progress(f"{name}: obs_names head={list(adata.obs_names[:5])}")
+    log_progress(f"{name}: var_names head={list(adata.var_names[:5])}")
+    log_progress(f"{name}: var columns={list(adata.var.columns)}")
     if "gene_name" in adata.var.columns:
-        print(f"  var gene_name head={list(adata.var['gene_name'].head(5))}", flush=True)
-    print(f"  uns keys={list(adata.uns.keys())}", flush=True)
+        log_progress(f"{name}: var gene_name head={list(adata.var['gene_name'].head(5))}")
+    log_progress(f"{name}: uns keys={list(adata.uns.keys())}")
+    log_progress(f"{name}: converting expression matrix to dense float32")
     matrix = _to_dense(adata.X)
+    log_progress(f"{name}: expression matrix ready ({matrix.shape})")
     obs = adata.obs.copy()
     target_column, targets_series = infer_target_column(obs, adata.obs_names)
+    log_progress(f"{name}: target identity parsed from {target_column}")
     batch_column = infer_batch_column(obs, target_column)
     batch_values = obs[batch_column].map(_key) if batch_column else pd.Series("__all__", index=obs.index)
     control_mask, flagged_controls, fallback_controls = infer_control_mask(obs, adata.obs_names)
-    print(
-        f"  controls core_control=True={flagged_controls}, obs_names fallback={fallback_controls}",
-        flush=True,
+    log_progress(
+        f"{name}: controls core_control=True={flagged_controls}, "
+        f"obs_names fallback={fallback_controls}"
     )
     if not control_mask.any():
         raise DataSchemaError(
@@ -195,7 +219,11 @@ def load_screen(name: str, path: Path) -> ScreenData:
     targets_array = targets_series.to_numpy(dtype=str)
     delta_by_target: dict[str, np.ndarray] = {}
     replicate_deltas: dict[str, np.ndarray] = {}
-    for target in sorted(set(targets_array[~control_mask])):
+    log_progress(f"{name}: aggregating guide pseudobulks by target gene")
+    unique_targets = sorted(set(targets_array[~control_mask]))
+    for target_index, target in enumerate(unique_targets, start=1):
+        if target_index == 1 or target_index % 500 == 0 or target_index == len(unique_targets):
+            log_progress(f"{name}: pseudobulk target {target_index}/{len(unique_targets)}")
         target_rows = np.flatnonzero((targets_array == target) & ~control_mask)
         per_batch = []
         for batch in sorted(set(batch_values.iloc[target_rows])):
@@ -214,6 +242,7 @@ def load_screen(name: str, path: Path) -> ScreenData:
             f"Only {len(delta_by_target)} perturbations could be pseudobulked in {path.name}; "
             "need at least 20 to hold out perturbations safely."
         )
+    log_progress(f"{name}: pseudobulk aggregation complete ({len(delta_by_target)} targets)")
 
     if "gene_name" in adata.var.columns:
         genes = [
@@ -320,30 +349,45 @@ def ridge_predict(model, x: np.ndarray) -> np.ndarray:
     return (x - x_mean) @ coef + y_mean
 
 
-def fit_ensemble(x: np.ndarray, y: np.ndarray, seed: int, members: int = N_ENSEMBLE):
+def fit_ensemble(
+    x: np.ndarray,
+    y: np.ndarray,
+    seed: int,
+    config: ModelConfig = STANDARD_MODEL,
+    label: str = "ensemble",
+):
     rng = np.random.default_rng(seed)
     models = []
-    for member in range(members):
+    for member in range(config.ensemble_members):
         indices = rng.integers(0, len(x), size=len(x))
         scaler = StandardScaler()
         x_bootstrap = scaler.fit_transform(x[indices])
         estimator = MLPRegressor(
-            hidden_layer_sizes=(64, 32),
+            hidden_layer_sizes=config.hidden_layer_sizes,
             activation="relu",
             solver="adam",
             alpha=1e-3,
             batch_size=min(64, len(indices)),
             learning_rate_init=1e-3,
-            max_iter=60,
+            max_iter=config.max_iter,
             early_stopping=True,
             validation_fraction=0.15,
-            n_iter_no_change=7,
+            n_iter_no_change=config.n_iter_no_change,
             random_state=seed + member,
+        )
+        fit_started = time.perf_counter()
+        log_progress(
+            f"{label}: fitting ensemble member {member + 1}/{config.ensemble_members} "
+            f"({len(indices)} training targets, {len(y[0])} output genes, seed={seed + member})"
         )
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", ConvergenceWarning)
             estimator.fit(x_bootstrap, y[indices])
         models.append((scaler, estimator))
+        log_progress(
+            f"{label}: member {member + 1}/{config.ensemble_members} finished "
+            f"after {time.perf_counter() - fit_started:.1f}s ({estimator.n_iter_} epochs)"
+        )
     return models
 
 
@@ -380,6 +424,8 @@ def score_predictions(
     genes: list[str],
     degs: dict[str, np.ndarray],
     uncertainty: np.ndarray | None = None,
+    cached_pds: float | None = None,
+    use_cached_pds: bool = False,
 ) -> dict[str, Any]:
     des_scores = []
     pearsons = []
@@ -420,7 +466,7 @@ def score_predictions(
         return float(values.mean()) if len(values) else None
 
     return {
-        "PDS": pds_score(predicted, truth, targets, genes),
+        "PDS": cached_pds if use_cached_pds else pds_score(predicted, truth, targets, genes),
         "DES": finite_mean(des_scores),
         "delta_pearson_degs": finite_mean(pearsons),
         "delta_pearson_degs_n": len(pearsons),
@@ -441,7 +487,11 @@ def active_learning(
     degs: dict[str, np.ndarray],
     seed: int,
     acquisition: str,
+    config: ModelConfig,
 ) -> dict[str, Any]:
+    run_label = f"{acquisition} seed={seed}"
+    run_started = time.perf_counter()
+    log_progress(f"{run_label}: active-learning run started")
     rng = np.random.default_rng(seed)
     n_seed = min(
         len(x) - N_ACTIVE_ROUNDS * QUERIES_PER_ROUND,
@@ -456,17 +506,39 @@ def active_learning(
     pool = set(range(len(x))) - set(labeled)
     curve_counts, curve_pds = [], []
 
-    def evaluate_current(round_seed: int) -> tuple[list, np.ndarray]:
-        models = fit_ensemble(x[labeled], y[labeled], round_seed)
+    def evaluate_current(
+        round_index: int, round_seed: int
+    ) -> tuple[list, np.ndarray, np.ndarray]:
+        round_started = time.perf_counter()
+        log_progress(
+            f"{run_label}: round {round_index}/{N_ACTIVE_ROUNDS} fit/evaluate "
+            f"started ({len(labeled)} labeled targets)"
+        )
+        models = fit_ensemble(
+            x[labeled], y[labeled], round_seed, config,
+            label=f"{run_label} round {round_index}",
+        )
         prediction, uncertainty = ensemble_predict(models, test_x)
+        pds_started = time.perf_counter()
+        log_progress(f"{run_label}: round {round_index} PDS calculation started")
         score = pds_score(prediction, test_y, test_targets, genes)
         curve_counts.append(len(labeled))
         curve_pds.append(score)
-        return models, uncertainty
+        log_progress(
+            f"{run_label}: round {round_index}/{N_ACTIVE_ROUNDS} complete "
+            f"PDS={score if score is not None else 'N/A'}, "
+            f"PDS {time.perf_counter() - pds_started:.1f}s, "
+            f"round {time.perf_counter() - round_started:.1f}s"
+        )
+        return models, prediction, uncertainty
 
+    final_prediction = None
+    final_uncertainty = None
     for round_index in range(N_ACTIVE_ROUNDS + 1):
-        models, _ = evaluate_current(seed + round_index * 1009)
+        models, prediction, uncertainty = evaluate_current(round_index, seed + round_index * 1009)
         if round_index == N_ACTIVE_ROUNDS:
+            final_prediction = prediction
+            final_uncertainty = uncertainty
             break
         candidates = np.array(sorted(pool), dtype=int)
         if acquisition == "uniform":
@@ -510,6 +582,19 @@ def active_learning(
         if len(x_axis) > 1
         else None
     )
+    if final_prediction is None or final_uncertainty is None:
+        raise RuntimeError(f"{run_label}: final-round predictions were not produced")
+    log_progress(f"{run_label}: final metric PDS calculation started")
+    final_metrics = score_predictions(
+        final_prediction, test_y, test_targets, genes, degs,
+        uncertainty=final_uncertainty,
+        cached_pds=curve_pds[-1],
+        use_cached_pds=True,
+    )
+    log_progress(
+        f"{run_label}: finished in {time.perf_counter() - run_started:.1f}s "
+        f"(ALC-AUC={auc if auc is not None else 'N/A'})"
+    )
     return {
         "seed": seed,
         "acquisition": acquisition,
@@ -517,14 +602,13 @@ def active_learning(
         "labeled_fraction": x_axis.tolist(),
         "PDS_curve": curve_pds,
         "ALC_AUC": auc,
-        "final_metrics": score_predictions(
-            ensemble_predict(fit_ensemble(x[labeled], y[labeled], seed + 9173), test_x)[0],
-            test_y, test_targets, genes, degs,
-        ),
+        "final_metrics": final_metrics,
     }
 
 
-def evaluate_screen(screen: ScreenData) -> dict[str, Any]:
+def evaluate_screen(screen: ScreenData, model_config: ModelConfig) -> dict[str, Any]:
+    screen_started = time.perf_counter()
+    log_progress(f"{screen.name}: evaluation started; model mode={model_config.name}")
     rng = np.random.default_rng(SEED)
     all_targets = np.array(screen.targets, dtype=object)
     permutation = rng.permutation(len(all_targets))
@@ -535,6 +619,7 @@ def evaluate_screen(screen: ScreenData) -> dict[str, Any]:
 
     # HVGs and co-expression priors use control pseudobulk only: no held-out or
     # unlabeled perturbation expression contributes to feature selection.
+    log_progress(f"{screen.name}: selecting up to {N_HVG} control-only HVGs")
     hvg_idx = control_hvgs(screen.control_profiles, len(screen.genes))
     selected_genes = [screen.genes[i] for i in hvg_idx]
     all_deltas = np.stack([screen.delta_by_target[target][hvg_idx] for target in screen.targets])
@@ -542,20 +627,32 @@ def evaluate_screen(screen: ScreenData) -> dict[str, Any]:
     train_y = np.stack([all_deltas[target_to_row[target]] for target in train_targets])
     test_y = np.stack([all_deltas[target_to_row[target]] for target in test_targets])
     gene_to_index = {gene: index for index, gene in enumerate(screen.genes)}
+    log_progress(f"{screen.name}: computing control-only co-expression prior")
+    prior_started = time.perf_counter()
     prior_all = coexpression_prior(screen, hvg_idx)
+    log_progress(
+        f"{screen.name}: prior ready in {time.perf_counter() - prior_started:.1f}s; "
+        f"{len(hvg_idx)} HVGs, {prior_all.shape[1]} prior dimensions"
+    )
     prior_by_gene = {gene: prior_all[index] for index, gene in enumerate(screen.genes)}
     train_x = np.stack([prior_by_gene.get(target.upper(), np.zeros(prior_all.shape[1])) for target in train_targets])
     test_x = np.stack([prior_by_gene.get(target.upper(), np.zeros(prior_all.shape[1])) for target in test_targets])
+    log_progress(f"{screen.name}: deriving held-out FDR≤0.05 reference DEGs")
     degs = true_deg_sets(screen, test_targets, hvg_idx)
 
     zero = np.zeros_like(test_y)
     train_mean = train_y.mean(axis=0)
     perturbation_mean = np.repeat(train_mean[None, :], len(test_y), axis=0)
     # Linear ridge uses the same frozen prior features as the nonlinear model.
+    log_progress(f"{screen.name}: fitting Ridge-Linear baseline")
     linear_model = ridge_fit(train_x, train_y)
     ridge_linear = ridge_predict(linear_model, test_x)
 
-    ensemble = fit_ensemble(train_x, train_y, SEED)
+    log_progress(f"{screen.name}: fitting primary ensemble baseline")
+    ensemble = fit_ensemble(
+        train_x, train_y, SEED, model_config,
+        label=f"{screen.name} baseline",
+    )
     coexp_pred, coexp_uncertainty = ensemble_predict(ensemble, test_x)
     models = {
         "Control (zero)": zero,
@@ -563,8 +660,11 @@ def evaluate_screen(screen: ScreenData) -> dict[str, Any]:
         "Ridge-Linear (control co-expression)": ridge_linear,
         "Co-expression MLP deep ensemble": coexp_pred,
     }
-    baseline_scores = {
-        name: score_predictions(
+    baseline_scores = {}
+    for name, prediction in models.items():
+        log_progress(f"{screen.name}: scoring baseline {name}")
+        score_started = time.perf_counter()
+        baseline_scores[name] = score_predictions(
             prediction,
             test_y,
             test_targets,
@@ -572,8 +672,10 @@ def evaluate_screen(screen: ScreenData) -> dict[str, Any]:
             degs,
             coexp_uncertainty if name == "Co-expression MLP deep ensemble" else None,
         )
-        for name, prediction in models.items()
-    }
+        log_progress(
+            f"{screen.name}: scored {name} in {time.perf_counter() - score_started:.1f}s "
+            f"(PDS={baseline_scores[name]['PDS'] if baseline_scores[name]['PDS'] is not None else 'N/A'})"
+        )
 
     coexp_pds = baseline_scores["Co-expression MLP deep ensemble"]["PDS"]
     mean_pds = baseline_scores["Perturbation-Mean"]["PDS"]
@@ -587,14 +689,19 @@ def evaluate_screen(screen: ScreenData) -> dict[str, Any]:
     active = active_learning(
         train_x, train_y, train_targets, test_x, test_y, test_targets,
         selected_genes, degs, seed=SEED, acquisition="uncertainty+diversity",
+        config=model_config,
     )
-    random_runs = [
-        active_learning(
+    random_runs = []
+    for random_seed in RANDOM_SEEDS:
+        log_progress(
+            f"{screen.name}: starting Uniform Random seed {random_seed} "
+            f"({len(RANDOM_SEEDS)} fixed seeds total)"
+        )
+        random_runs.append(active_learning(
             train_x, train_y, train_targets, test_x, test_y, test_targets,
             selected_genes, degs, seed=random_seed, acquisition="uniform",
-        )
-        for random_seed in RANDOM_SEEDS
-    ]
+            config=model_config,
+        ))
     random_auc = [run["ALC_AUC"] for run in random_runs if run["ALC_AUC"] is not None]
     active["uniform_random_5_seed_summary"] = {
         "seeds": list(RANDOM_SEEDS),
@@ -608,8 +715,14 @@ def evaluate_screen(screen: ScreenData) -> dict[str, Any]:
     active["gate_verdict"] = gate_verdict
     active["gate_note"] = (
         "Co-expression MLP deep ensemble exceeds Perturbation-Mean PDS on held-out perturbations."
-        if hard_gate
+        if gate_verdict == "PASS"
         else "HARD DISQUALIFIER: predictor did not beat Perturbation-Mean on held-out PDS."
+        if gate_verdict == "FAIL"
+        else "PDS gate not assessed because one or both required PDS values are unavailable."
+    )
+    log_progress(
+        f"{screen.name}: finished in {time.perf_counter() - screen_started:.1f}s; "
+        f"PDS gate={gate_verdict}"
     )
 
     return {
@@ -631,6 +744,17 @@ def evaluate_screen(screen: ScreenData) -> dict[str, Any]:
         "hvg_count": len(hvg_idx),
         "hvg_selection": "top control-only pseudobulk variance; held-out perturbations excluded",
         "prior": "PCA of gene co-expression correlation vectors from control pseudobulks only",
+        "predictor_config": {
+            "mode": model_config.name,
+            "ensemble_members": model_config.ensemble_members,
+            "hidden_layer_sizes": list(model_config.hidden_layer_sizes),
+            "max_iter": model_config.max_iter,
+            "n_iter_no_change": model_config.n_iter_no_change,
+            "hvg_count": len(hvg_idx),
+            "active_rounds": N_ACTIVE_ROUNDS,
+            "queries_per_round": QUERIES_PER_ROUND,
+            "uniform_random_seeds": list(RANDOM_SEEDS),
+        },
         "baselines": baseline_scores,
         "active_learning": active,
         "hard_disqualifier_pass": hard_gate,
@@ -675,6 +799,9 @@ def write_report(results: dict[str, Any], path: Path) -> None:
             f"- Control rows / control pseudobulk profiles: {data['control_rows']} / {data['control_pseudobulk_profiles']}",
             f"- Perturbations: {data['perturbations']}; split: {data['split']['train_perturbations']} train / {data['split']['test_perturbations']} test",
             f"- Selected HVGs: {data['hvg_count']} ({data['hvg_selection']})",
+            f"- Predictor config: {data.get('predictor_config', {}).get('mode', 'standard')} mode; "
+            f"{data.get('predictor_config', {}).get('ensemble_members', N_ENSEMBLE)} ensemble members; "
+            f"{data['hvg_count']} HVGs; {N_ACTIVE_ROUNDS} rounds; five fixed Random seeds",
             "",
             "| Model | PDS ↑ | DES ↑ | delta_pearson_degs ↑ | MAE ↓ | Spearman ρ uncertainty vs error |",
             "|---|---:|---:|---:|---:|---:|",
@@ -737,12 +864,34 @@ def main() -> int:
     parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR)
     parser.add_argument("--json-out", type=Path, default=DEFAULT_JSON)
     parser.add_argument("--report-out", type=Path, default=DEFAULT_REPORT)
+    parser.add_argument(
+        "--fast",
+        action="store_true",
+        help="Use a smaller two-member predictor ensemble; keeps 2,000 HVGs, all baselines, 10 rounds, and five Random seeds.",
+    )
     args = parser.parse_args()
+    model_config = FAST_MODEL if args.fast else STANDARD_MODEL
+    log_progress(
+        f"run starting in {model_config.name} mode: {model_config.ensemble_members} ensemble members, "
+        f"hidden={model_config.hidden_layer_sizes}, max_iter={model_config.max_iter}, "
+        f"HVGs={N_HVG}, rounds={N_ACTIVE_ROUNDS}, Random seeds={len(RANDOM_SEEDS)}"
+    )
     result: dict[str, Any] = {
         "schema_version": 1,
         "status": "evaluating",
         "source": "Replogle et al. 2022 processed Figshare+ dataset, article 20029387",
         "seed": SEED,
+        "run_mode": model_config.name,
+        "predictor_config": {
+            "ensemble_members": model_config.ensemble_members,
+            "hidden_layer_sizes": list(model_config.hidden_layer_sizes),
+            "max_iter": model_config.max_iter,
+            "n_iter_no_change": model_config.n_iter_no_change,
+            "hvg_count": N_HVG,
+            "active_rounds": N_ACTIVE_ROUNDS,
+            "queries_per_round": QUERIES_PER_ROUND,
+            "uniform_random_seeds": list(RANDOM_SEEDS),
+        },
         "datasets": {
             name: {
                 "status": "not_evaluated",
@@ -768,22 +917,22 @@ def main() -> int:
     try:
         for name, filename in FILES.items():
             current_dataset = name
-            print(f"Loading {name}: {filename}", flush=True)
+            log_progress(f"Loading {name}: {filename}")
             result["datasets"][name]["status"] = "loading"
             save_outputs()
             screen = load_screen(name, args.data_dir / filename)
-            print(
-                f"  shape={screen.shape}, genes={screen.shape[1]}, targets={len(screen.targets)}, "
-                f"controls={screen.control_rows}, target_col={screen.target_column}, batch_col={screen.batch_column}",
-                flush=True,
+            log_progress(
+                f"{name}: loaded shape={screen.shape}, genes={screen.shape[1]}, "
+                f"targets={len(screen.targets)}, controls={screen.control_rows}, "
+                f"target_col={screen.target_column}, batch_col={screen.batch_column}"
             )
-            result["datasets"][name] = evaluate_screen(screen)
+            result["datasets"][name] = evaluate_screen(screen, model_config)
             save_outputs()
         result["status"] = "complete"
     except Exception as exc:
         result["status"] = "blocked_or_failed"
         result["error"] = f"{type(exc).__name__}: {exc}"
-        print(result["error"], file=sys.stderr)
+        log_progress(result["error"])
         if current_dataset is not None and result["datasets"][current_dataset].get("status") != "evaluated":
             result["datasets"][current_dataset] = {
                 "status": "blocked",
@@ -793,8 +942,8 @@ def main() -> int:
             }
 
     save_outputs()
-    print(f"Dashboard JSON: {args.json_out}")
-    print(f"Evaluation report: {args.report_out}")
+    log_progress(f"Dashboard JSON: {args.json_out}")
+    log_progress(f"Evaluation report: {args.report_out}")
     return 0 if result["status"] == "complete" else 2
 
 
