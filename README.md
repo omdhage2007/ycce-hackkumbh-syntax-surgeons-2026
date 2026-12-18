@@ -61,7 +61,30 @@ python3 scripts/download_data.py
 python3 scripts/run_ml_core.py
 ```
 
-Running `scripts/run_ml_core.py` updates `EVAL_REPORT.md`, `public/ml_core_results.json`, and `public/gene_predictions.json` as each oracle completes.
+The legacy seed-42 run can still write the original demo artifacts by explicitly setting `--json-out public/ml_core_results.json --gene-predictions-out public/gene_predictions.json --report-out EVAL_REPORT.md`.
+
+### Fresh blind-seed stage run
+
+The default outputs of the evaluation script are kept separate from the demo's seed-42 artifacts. Use a single oracle for the stage run; omitting `--oracle` evaluates both. The split/model seed is configurable, while the five acquisition seeds (`11, 22, 33, 44, 55`), 10 rounds, 20 queries per round, and control-only 2,000-HVG selection stay fixed. The stage fast profile uses a two-member, three-epoch predictor and a predeclared uncertainty-only strategy against five-seed Uniform Random; it does not choose among acquisition strategies after seeing their results. Each finished oracle reports the MLP PDS against Perturbation-Mean and Ridge, five-seed ALC-AUC against Uniform Random, uncertainty/error Spearman ρ, gate verdict, and elapsed runtime. The JSON contains the representative 10-round batch trace under `active_learning.batches`.
+
+```bash
+# Stage run: K562, fresh blind target split, two-member fast ensemble
+python3 scripts/run_ml_core.py --fast --oracle K562 --seed 999
+
+# Independent verification seed; separate output paths preserve both results
+python3 scripts/run_ml_core.py --fast --oracle K562 --seed 123 \
+  --json-out public/ml_core_results_fresh_seed123.json \
+  --gene-predictions-out public/gene_predictions_fresh_seed123.json \
+  --report-out EVAL_REPORT_fresh_seed123.md
+
+# RPE1 stage run, if required
+python3 scripts/run_ml_core.py --fast --oracle RPE1 --seed 999 \
+  --json-out public/ml_core_results_fresh_rpe1.json \
+  --gene-predictions-out public/gene_predictions_fresh_rpe1.json \
+  --report-out EVAL_REPORT_fresh_rpe1.md
+```
+
+Every run asserts that the train and held-out target sets are disjoint and exports the overlap count (which must be zero). A fresh seed can pass or fail the PDS gate; report the measured verdict as-is. The existing evaluation artifacts remain seed 42 and are not evidence for a fresh-seed result. The source H5AD files must be present under `data/replogle_2022` (see `python3 scripts/download_data.py`).
 
 ### 3. Oracle API
 
@@ -82,13 +105,13 @@ See [backend/README.md](backend/README.md) for endpoint details and CORS configu
 
 - **Datasets:** Replogle et al. (2022) normalized pseudobulk `.h5ad` (`K562_essential`: `2,285 × 8,563`, `2,058` perturbations split `1,646` train / `412` test; `RPE1_essential`).
 - **Metrics:** Perturbation Discrimination Score (**PDS**, excluding the perturbed target gene's own coordinate), **MAE**, **Spearman ρ** (ensemble uncertainty vs. absolute error), **DES** / **delta_pearson_degs** (BH FDR ≤ 0.05), and **ALC-AUC** across 10 × 20 active-learning rounds over 5 fixed seeds.
-- **Reported Numbers:** All measured scores and gate verdicts are sourced directly from `EVAL_REPORT.md` (no invented numbers in frontend code or documentation). Current `K562_essential` fast-mode evaluation passes the hard PDS gate (`MLP PDS 0.5242 > Perturbation-Mean 0.5006`; see `EVAL_REPORT.md` for full baseline and 5-seed `ALC-AUC` details).
+- **Reported Numbers:** All measured scores and gate verdicts are sourced from evaluation reports (no invented numbers in frontend code or documentation). `EVAL_REPORT.md` preserves the historical seed-42 benchmark; fresh stage fast runs and their split-specific verdicts are recorded in `EVAL_REPORT_fresh.md` and `EVAL_REPORT_fresh_seed123.md`.
 
 ---
 
 ## Model Limitations
 
 1. **No DEG significance without replicates:** The Figshare normalized pseudobulk files provide `n=1` delta vector per perturbation without replicate/batch labels, so `FDR ≤ 0.05` DEGs (`DES`, `delta_pearson_degs`) cannot be statistically estimated and are reported honestly as `N/A`.
-2. **Modest active-learning separation in fast ensemble mode:** On the 5-seed fast-mode `K562_essential` sweep (2 ensemble members, 10 × 20 rounds), `uncertainty_only` (`ALC-AUC = 0.0613 ± 0.0001`) only marginally exceeds `Uniform Random` (`0.0612 ± 0.0001`). Larger ensembles and external gene-representation priors remain future work.
+2. **Modest active-learning separation:** The historical five-strategy seed-42 sweep showed only a tiny mean gain over random. The fresh three-epoch stage profile also showed near-tied uncertainty-only and Uniform Random ALC-AUC across seeds 999 and 123; see the fresh reports for exact values. Larger ensembles and external gene-representation priors remain future work.
 3. **Matrix sanitization:** Extreme finite values in pseudobulk matrices are clipped at the `99.9th` absolute percentile (documented in `EVAL_REPORT.md` per dataset).
 4. **Secondary Macrophage Lab explorer:** Uses illustrative cellular response parameters (`src/lib/simulation.ts`) for high-dose endotoxin stress rather than clinical pharmacology.

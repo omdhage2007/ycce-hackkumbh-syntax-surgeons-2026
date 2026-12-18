@@ -36,10 +36,10 @@ from sklearn.preprocessing import StandardScaler
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_DATA_DIR = ROOT / "data" / "replogle_2022"
-DEFAULT_JSON = ROOT / "public" / "ml_core_results.json"
-DEFAULT_GENE_PREDICTIONS = ROOT / "public" / "gene_predictions.json"
-DEFAULT_REPORT = ROOT / "EVAL_REPORT.md"
-SEED = 42
+DEFAULT_JSON = ROOT / "public" / "ml_core_results_fresh.json"
+DEFAULT_GENE_PREDICTIONS = ROOT / "public" / "gene_predictions_fresh.json"
+DEFAULT_REPORT = ROOT / "EVAL_REPORT_fresh.md"
+DEFAULT_SEED = 42
 N_HVG = 2000
 N_EXPORTED_TARGETS = 200
 N_EXPORTED_GENES_PER_DIRECTION = 20
@@ -67,7 +67,7 @@ class ModelConfig:
 
 
 STANDARD_MODEL = ModelConfig("standard", N_ENSEMBLE, (64, 32), 60, 7)
-FAST_MODEL = ModelConfig("fast", 2, (24, 12), 20, 4)
+FAST_MODEL = ModelConfig("fast", 2, (24, 12), 3, 2)
 
 
 def log_progress(message: str) -> None:
@@ -410,7 +410,7 @@ def control_hvgs(control_profiles: np.ndarray, n_genes: int) -> np.ndarray:
     return np.argsort(variance)[-count:][::-1]
 
 
-def coexpression_prior(screen: ScreenData, hvg_idx: np.ndarray) -> np.ndarray:
+def coexpression_prior(screen: ScreenData, hvg_idx: np.ndarray, seed: int) -> np.ndarray:
     """Build frozen target-gene embeddings from control-only expression covariance."""
     control = screen.control_profiles.astype(np.float64)
     assert_finite(f"{screen.name} controls before co-expression", control)
@@ -428,7 +428,7 @@ def coexpression_prior(screen: ScreenData, hvg_idx: np.ndarray) -> np.ndarray:
     if n_components < 2:
         raise DataSchemaError("Not enough HVGs to construct co-expression prior features.")
     hvg_corr_rows = correlations[hvg_idx]
-    pca = PCA(n_components=n_components, svd_solver="randomized", random_state=SEED)
+    pca = PCA(n_components=n_components, svd_solver="randomized", random_state=seed)
     prior = pca.fit(hvg_corr_rows).transform(correlations).astype(np.float32)
     assert_finite(f"{screen.name} co-expression prior features", prior)
     return prior
@@ -800,16 +800,19 @@ def active_learning(
     }
 
 
-def evaluate_screen(screen: ScreenData, model_config: ModelConfig) -> dict[str, Any]:
+def evaluate_screen(screen: ScreenData, model_config: ModelConfig, seed: int) -> dict[str, Any]:
     screen_started = time.perf_counter()
     log_progress(f"{screen.name}: evaluation started; model mode={model_config.name}")
-    rng = np.random.default_rng(SEED)
+    rng = np.random.default_rng(seed)
     all_targets = np.array(screen.targets, dtype=object)
     permutation = rng.permutation(len(all_targets))
     n_test = max(1, int(round(len(all_targets) * TEST_FRACTION)))
     test_indices, train_indices = permutation[:n_test], permutation[n_test:]
     train_targets = all_targets[train_indices].tolist()
     test_targets = all_targets[test_indices].tolist()
+    overlap = set(train_targets).intersection(test_targets)
+    if overlap:
+        raise DataSchemaError(f"Target leakage detected: {len(overlap)} targets occur in both splits.")
 
     # HVGs and co-expression priors use control pseudobulk only: no held-out or
     # unlabeled perturbation expression contributes to feature selection.
@@ -825,7 +828,7 @@ def evaluate_screen(screen: ScreenData, model_config: ModelConfig) -> dict[str, 
     assert_finite(f"{screen.name} held-out targets", test_y)
     log_progress(f"{screen.name}: computing control-only co-expression prior")
     prior_started = time.perf_counter()
-    prior_all = coexpression_prior(screen, hvg_idx)
+    prior_all = coexpression_prior(screen, hvg_idx, seed)
     log_progress(
         f"{screen.name}: prior ready in {time.perf_counter() - prior_started:.1f}s; "
         f"{len(hvg_idx)} HVGs, {prior_all.shape[1]} prior dimensions"
@@ -848,7 +851,7 @@ def evaluate_screen(screen: ScreenData, model_config: ModelConfig) -> dict[str, 
 
     log_progress(f"{screen.name}: fitting primary ensemble baseline")
     ensemble = fit_ensemble(
-        train_x, train_y, SEED, model_config,
+        train_x, train_y, seed, model_config,
         label=f"{screen.name} baseline",
     )
     coexp_pred, coexp_uncertainty = ensemble_predict(ensemble, test_x)
@@ -884,13 +887,14 @@ def evaluate_screen(screen: ScreenData, model_config: ModelConfig) -> dict[str, 
         else "PASS" if hard_gate else "FAIL"
     )
 
-    strategies = {
-        "uncertainty_only": ("uncertainty", 1.0),
-        "diversity_only": ("diversity", 0.0),
-        "blend_0.25": ("blend", 0.25),
-        "blend_0.50": ("blend", 0.50),
-        "blend_0.75": ("blend", 0.75),
-    }
+    strategies = {"uncertainty_only": ("uncertainty", 1.0)}
+    if model_config.name != "fast":
+        strategies.update({
+            "diversity_only": ("diversity", 0.0),
+            "blend_0.25": ("blend", 0.25),
+            "blend_0.50": ("blend", 0.50),
+            "blend_0.75": ("blend", 0.75),
+        })
     strategy_runs: dict[str, list[dict[str, Any]]] = {name: [] for name in strategies}
     random_runs = []
     for run_seed in RANDOM_SEEDS:
@@ -940,12 +944,24 @@ def evaluate_screen(screen: ScreenData, model_config: ModelConfig) -> dict[str, 
         for key in metric_keys
     }
     active["selected_configuration"] = best_name
-    active["selection_rule"] = "Highest mean ALC-AUC across all five fixed seeds; no seed selection."
+    active["selection_rule"] = (
+        "Predeclared uncertainty-only acquisition; compared with Uniform Random on the same five fixed seeds."
+        if model_config.name == "fast"
+        else "Highest mean ALC-AUC across all five fixed seeds; no seed selection."
+    )
     active["acquisition_sweep"] = strategy_summary
-    for runs in strategy_summary.values():
-        for run in runs:
+    for strategy in strategy_summary.values():
+        for run in strategy["runs"]:
             run.pop("batches", None)
     active["uniform_random_5_seed_summary"] = random_summary
+    active["beats_uniform_random_auc"] = bool(
+        active["ALC_AUC"] is not None
+        and random_summary["mean_ALC_AUC"] is not None
+        and active["ALC_AUC"] > random_summary["mean_ALC_AUC"]
+    )
+    active["uniform_random_auc_verdict"] = (
+        "PASS" if active["beats_uniform_random_auc"] else "FAIL"
+    )
     active["deg_derivation"] = deg_derivation_summary(screen, test_targets, len(hvg_idx))
     active["hard_disqualifier_pass"] = hard_gate
     active["gate_verdict"] = gate_verdict
@@ -981,9 +997,10 @@ def evaluate_screen(screen: ScreenData, model_config: ModelConfig) -> dict[str, 
         "missing_sentinel_metadata": screen.missing_sentinel_metadata,
         "perturbations": len(screen.targets),
         "split": {
-            "seed": SEED,
+            "seed": seed,
             "train_perturbations": len(train_targets),
             "test_perturbations": len(test_targets),
+            "train_test_overlap": len(overlap),
             "leakage_unit": "target perturbation; no target appears in both splits",
         },
         "hvg_count": len(hvg_idx),
@@ -1030,7 +1047,10 @@ def write_report(results: dict[str, Any], path: Path) -> None:
         "",
         "The benchmark uses Replogle et al. (2022) normalized pseudobulk h5ad files. "
         "Rows are aggregated by perturbation and matching GEM group where present. "
-        "The fixed-seed split holds out entire target genes. Top 2,000 HVGs are selected "
+        f"Blind target split seed: `{results.get('seed', 'N/A')}`; run mode: `{results.get('run_mode', 'N/A')}`; "
+        f"oracle selection: `{', '.join(results.get('selected_oracles', []))}`; "
+        f"runtime: `{results.get('runtime_seconds', 'in progress')}` seconds. "
+        "The split holds out entire target genes. Top 2,000 HVGs are selected "
         "from control pseudobulk profiles only. No target perturbation is shared between "
         "training and test splits.",
         "",
@@ -1052,6 +1072,7 @@ def write_report(results: dict[str, Any], path: Path) -> None:
             f"- Matrix sanitization counts: {data.get('sanitization', {})} (NaN→0; infinities and finite extremes clipped at the finite-value {INPUT_CLIP_PERCENTILE:g}th absolute percentile; zeros retained)",
             f"- Missing/zero sentinel metadata keys: {data.get('missing_sentinel_metadata', []) or 'none declared'}",
             f"- Perturbations: {data['perturbations']}; split: {data['split']['train_perturbations']} train / {data['split']['test_perturbations']} test",
+            f"- Blind split integrity: seed={data['split']['seed']}; train/test target overlap={data['split'].get('train_test_overlap', 'unreported')} (must be 0)",
             f"- Selected HVGs: {data['hvg_count']} ({data['hvg_selection']})",
             f"- Predictor config: {data.get('predictor_config', {}).get('mode', 'standard')} mode; "
             f"{data.get('predictor_config', {}).get('ensemble_members', N_ENSEMBLE)} ensemble members; "
@@ -1070,12 +1091,20 @@ def write_report(results: dict[str, Any], path: Path) -> None:
             )
         active = data["active_learning"]
         random = active["uniform_random_5_seed_summary"]
+        acquisition_label = (
+            "Predeclared uncertainty-only acquisition"
+            if data.get("predictor_config", {}).get("mode") == "fast"
+            else "Best acquisition"
+        )
         lines.extend([
             "",
         f"Hard PDS gate (Co-expression MLP deep ensemble > Perturbation-Mean): **{data['gate_verdict']}**",
-            f"Best acquisition PDS ALC-AUC: {active['ALC_AUC']:.6f} ({active.get('selected_configuration', 'not selected')}; five-seed mean)",
+            f"PDS comparison: MLP={_fmt(data['baselines']['Co-expression MLP deep ensemble']['PDS'])}; Perturbation-Mean={_fmt(data['baselines']['Perturbation-Mean']['PDS'])}; Ridge={_fmt(data['baselines']['Ridge-Linear (control co-expression)']['PDS'])}",
+            f"Uncertainty vs error Spearman rho: {_fmt(data['baselines']['Co-expression MLP deep ensemble']['spearman_rho_uncertainty_vs_error'])}",
+            f"{acquisition_label} PDS ALC-AUC: {active['ALC_AUC']:.6f} ({active.get('selected_configuration', 'not selected')}; five-seed mean)",
             f"Uniform Random PDS ALC-AUC (5 seeds): {random['mean_ALC_AUC']:.6f} ± {random['std_ALC_AUC']:.6f}",
             f"Best minus Random ALC-AUC: {active['ALC_AUC'] - random['mean_ALC_AUC']:+.6f}",
+            f"Strict mean ALC-AUC comparison vs Uniform Random: **{active.get('uniform_random_auc_verdict', 'NOT_ASSESSED')}**",
             f"Acquisition sweep (five-seed mean ALC-AUC): " + "; ".join(
                 f"{key}={_fmt(value['mean_ALC_AUC'])} ± {_fmt(value['std_ALC_AUC'])}"
                 for key, value in active.get("acquisition_sweep", {}).items()
@@ -1131,12 +1160,15 @@ def attach_batches_from_existing_results(
     report_path: Path,
     data_dir: Path,
     model_config: ModelConfig,
+    split_seed: int,
 ) -> None:
     """Replay only the selected fixed-seed strategy, preserving saved scores."""
     results = json.loads(results_path.read_text(encoding="utf-8"))
-    if results.get("status") != "complete" or results.get("run_mode") != model_config.name:
+    if (results.get("status") != "complete" or results.get("run_mode") != model_config.name
+            or results.get("seed") != split_seed):
         raise DataSchemaError(
-            f"Batch-only export requires complete {model_config.name} results in {results_path}."
+            f"Batch-only export requires complete {model_config.name} results with split seed "
+            f"{split_seed} in {results_path}."
         )
     strategy_config = {
         "uncertainty_only": ("uncertainty", 1.0),
@@ -1146,6 +1178,8 @@ def attach_batches_from_existing_results(
         "blend_0.75": ("blend", 0.75),
     }
     for name, filename in FILES.items():
+        if name not in results.get("datasets", {}):
+            continue
         log_progress(f"{name}: replaying the selected acquisition seed to export batches")
         screen = load_screen(name, data_dir / filename)
         active = results["datasets"][name]["active_learning"]
@@ -1153,7 +1187,7 @@ def attach_batches_from_existing_results(
         acquisition, weight = strategy_config[configuration]
         seed = int(active.get("seeds", RANDOM_SEEDS)[0])
 
-        rng = np.random.default_rng(SEED)
+        rng = np.random.default_rng(split_seed)
         all_targets = np.array(screen.targets, dtype=object)
         permutation = rng.permutation(len(all_targets))
         n_test = max(1, int(round(len(all_targets) * TEST_FRACTION)))
@@ -1166,7 +1200,7 @@ def attach_batches_from_existing_results(
         target_to_row = {target: index for index, target in enumerate(screen.targets)}
         train_y = np.stack([deltas[target_to_row[target]] for target in train_targets])
         test_y = np.stack([deltas[target_to_row[target]] for target in test_targets])
-        prior = coexpression_prior(screen, hvg_idx)
+        prior = coexpression_prior(screen, hvg_idx, split_seed)
         prior_by_gene = {gene: prior[index] for index, gene in enumerate(screen.genes)}
         train_x = np.stack([
             prior_by_gene.get(target.upper(), np.zeros(prior.shape[1])) for target in train_targets
@@ -1209,9 +1243,14 @@ def main() -> int:
     parser.add_argument("--gene-predictions-out", type=Path, default=DEFAULT_GENE_PREDICTIONS)
     parser.add_argument("--report-out", type=Path, default=DEFAULT_REPORT)
     parser.add_argument(
+        "--seed", type=int, default=DEFAULT_SEED,
+        help="Target-gene blind split and model seed (default: 42).",
+    )
+    parser.add_argument("--oracle", choices=("K562", "RPE1"), help="Evaluate one oracle; omit to evaluate both.")
+    parser.add_argument(
         "--fast",
         action="store_true",
-        help="Use a smaller two-member predictor ensemble; keeps 2,000 HVGs, all baselines, 10 rounds, and five Random seeds.",
+        help="Use the stage profile: two-member, 3-epoch ensemble; all baselines; 10 rounds × 20 targets; predeclared uncertainty-only vs five-seed Uniform Random.",
     )
     parser.add_argument(
         "--export-batches-only",
@@ -1223,7 +1262,7 @@ def main() -> int:
     if args.export_batches_only:
         try:
             attach_batches_from_existing_results(
-                args.json_out, args.report_out, args.data_dir, model_config,
+                args.json_out, args.report_out, args.data_dir, model_config, args.seed,
             )
         except Exception as exc:
             log_progress(f"batch-only export failed: {type(exc).__name__}: {exc}")
@@ -1233,13 +1272,15 @@ def main() -> int:
     log_progress(
         f"run starting in {model_config.name} mode: {model_config.ensemble_members} ensemble members, "
         f"hidden={model_config.hidden_layer_sizes}, max_iter={model_config.max_iter}, "
-        f"HVGs={N_HVG}, rounds={N_ACTIVE_ROUNDS}, Random seeds={len(RANDOM_SEEDS)}"
+        f"split/model seed={args.seed}, HVGs={N_HVG}, rounds={N_ACTIVE_ROUNDS}, Random seeds={len(RANDOM_SEEDS)}"
     )
     result: dict[str, Any] = {
         "schema_version": 1,
         "status": "evaluating",
         "source": "Replogle et al. 2022 processed Figshare+ dataset, article 20029387",
-        "seed": SEED,
+        "seed": args.seed,
+        "selected_oracles": [args.oracle] if args.oracle else ["K562", "RPE1"],
+        "runtime_seconds": None,
         "run_mode": model_config.name,
         "predictor_config": {
             "ensemble_members": model_config.ensemble_members,
@@ -1260,7 +1301,7 @@ def main() -> int:
                 "active_learning": None,
                 "gate_verdict": "NOT_ASSESSED",
             }
-            for name, filename in FILES.items()
+            for name, filename in FILES.items() if args.oracle is None or name.startswith(args.oracle)
         },
     }
 
@@ -1307,6 +1348,8 @@ def main() -> int:
     current_dataset: str | None = None
     try:
         for name, filename in FILES.items():
+            if args.oracle is not None and not name.startswith(args.oracle):
+                continue
             current_dataset = name
             log_progress(f"Loading {name}: {filename}")
             result["datasets"][name]["status"] = "loading"
@@ -1317,7 +1360,7 @@ def main() -> int:
                 f"targets={len(screen.targets)}, controls={screen.control_rows}, "
                 f"target_col={screen.target_column}, batch_col={screen.batch_column}"
             )
-            result["datasets"][name] = evaluate_screen(screen, model_config)
+            result["datasets"][name] = evaluate_screen(screen, model_config, args.seed)
             save_outputs()
         result["status"] = "complete"
     except Exception as exc:
@@ -1332,9 +1375,29 @@ def main() -> int:
                 "gate_verdict": "NOT_ASSESSED",
             }
 
+    result["runtime_seconds"] = round(time.perf_counter() - RUN_STARTED, 3)
     save_outputs()
     log_progress(f"Dashboard JSON: {args.json_out}")
     log_progress(f"Evaluation report: {args.report_out}")
+    for name, data in result["datasets"].items():
+        if data.get("status") != "evaluated":
+            log_progress(f"{name}: no score summary; status={data.get('status')}")
+            continue
+        baselines = data["baselines"]
+        active = data["active_learning"]
+        random_auc = active["uniform_random_5_seed_summary"]["mean_ALC_AUC"]
+        log_progress(
+            f"{name}: PDS MLP/Mean/Ridge="
+            f"{_fmt(baselines['Co-expression MLP deep ensemble']['PDS'])}/"
+            f"{_fmt(baselines['Perturbation-Mean']['PDS'])}/"
+            f"{_fmt(baselines['Ridge-Linear (control co-expression)']['PDS'])}; "
+            f"gate={data['gate_verdict']}; ALC best/Random="
+            f"{active['ALC_AUC']:.6f}/{random_auc:.6f} "
+            f"(Δ={active['ALC_AUC'] - random_auc:+.6f}); "
+            f"vs Random={active.get('uniform_random_auc_verdict', 'NOT_ASSESSED')}; "
+            f"rho={_fmt(baselines['Co-expression MLP deep ensemble']['spearman_rho_uncertainty_vs_error'])}; "
+            f"runtime={result['runtime_seconds']:.1f}s"
+        )
     exported_target_count = sum(
         len(data.get("gene_predictions", [])) for data in result["datasets"].values()
     )

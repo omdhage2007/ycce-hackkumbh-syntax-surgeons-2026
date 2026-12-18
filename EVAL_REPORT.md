@@ -2,6 +2,31 @@
 
 Evaluation status: **complete**
 
+> This checked-in report is the historical seed-42 evaluation. It is not a freshly seeded blind-split result. Fresh stage runs use separate output files and record their split seed, runtime, split-overlap check, per-oracle scores, and 10-round batches.
+
+Fresh stage commands (requires `data/replogle_2022`):
+
+```bash
+python3 scripts/run_ml_core.py --fast --oracle K562 --seed 999
+python3 scripts/run_ml_core.py --fast --oracle K562 --seed 123 \
+  --json-out public/ml_core_results_fresh_seed123.json \
+  --gene-predictions-out public/gene_predictions_fresh_seed123.json \
+  --report-out EVAL_REPORT_fresh_seed123.md
+```
+
+The default first command writes `public/ml_core_results_fresh.json`, `public/gene_predictions_fresh.json`, and `EVAL_REPORT_fresh.md`. The second command preserves seed 999 outputs alongside seed 123. The stage fast profile uses two ensemble members with a three-epoch cap and predeclares uncertainty-only acquisition before evaluation; it compares the same five fixed acquisition seeds with Uniform Random over 10 × 20 rounds. Control-only HVG selection is unchanged. The PDS gate is evaluated independently on each split; a `FAIL` is reported as a failure.
+
+### Fresh blind-split verification (K562)
+
+Both runs used the stage fast profile above. Each split held out 412 target genes with `train_test_overlap = 0`; each exported 10 batches of 20 genes. PDS gate is strictly `MLP PDS > Perturbation-Mean PDS`. The acquisition verdict is a strict comparison of five-seed mean ALC-AUC, not a significance test.
+
+| Split seed | MLP / Perturbation-Mean / Ridge PDS | PDS gate | Uncertainty ALC-AUC (5 seeds) | Uniform Random ALC-AUC (5 seeds) | Δ vs Random | ALC verdict | Spearman ρ | Runtime |
+|---:|---:|---|---:|---:|---:|---|---:|---:|
+| 999 | 0.503567 / 0.500555 / 0.517622 | PASS | 0.060893 ± 0.000013 | 0.060896 ± 0.000019 | −0.000003 | FAIL | 0.053543 | 262.4 s |
+| 123 | 0.501813 / 0.500472 / 0.520286 | PASS | 0.060889 ± 0.000015 | 0.060888 ± 0.000015 | +0.000001 | PASS | 0.050216 | 274.9 s |
+
+Both splits pass the hard PDS gate, but only seed 123 has a higher mean acquisition ALC-AUC than Uniform Random, by a very small margin. The under-three-minute target was not met (262–275 seconds per K562 run); these results do not support claiming a robust active-learning win.
+
 The benchmark uses Replogle et al. (2022) normalized pseudobulk h5ad files. Rows are aggregated by perturbation and matching GEM group where present. The fixed-seed split holds out entire target genes. Top 2,000 HVGs are selected from control pseudobulk profiles only. No target perturbation is shared between training and test splits.
 
 ## Dataset exploration
