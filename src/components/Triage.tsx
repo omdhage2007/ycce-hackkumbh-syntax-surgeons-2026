@@ -26,11 +26,14 @@ import {
   YAxis,
 } from "recharts";
 import {
+  getEvaluationSummaryRows,
   getShiftProfileForGene,
+  loadMlCoreResults,
   loadTriageResults,
   SAMPLE_TRIAGE_RESULTS,
   type AcquisitionCriterion,
   type OracleId,
+  type MlCoreResultsFile,
   type TriageResultsFile,
 } from "../lib/triageData";
 
@@ -67,6 +70,7 @@ function SampleBadge({ isSample }: { isSample: boolean }) {
 
 export default function Triage({ onOpenExplore }: { onOpenExplore: () => void }) {
   const [results, setResults] = useState<TriageResultsFile>(SAMPLE_TRIAGE_RESULTS);
+  const [evaluation, setEvaluation] = useState<MlCoreResultsFile | null>(null);
   const [oracle, setOracle] = useState<OracleId>("K562");
   const [round, setRound] = useState<number>(1);
   const [selectedGene, setSelectedGene] = useState<string>("MYC");
@@ -75,9 +79,14 @@ export default function Triage({ onOpenExplore }: { onOpenExplore: () => void })
 
   useEffect(() => {
     let cancelled = false;
-    void loadTriageResults().then((loaded) => {
-      if (!cancelled) setResults(loaded);
-    });
+    void Promise.all([loadTriageResults(), loadMlCoreResults()]).then(
+      ([loadedTriage, loadedEvaluation]) => {
+        if (!cancelled) {
+          setResults(loadedTriage);
+          setEvaluation(loadedEvaluation);
+        }
+      },
+    );
     return () => {
       cancelled = true;
     };
@@ -85,6 +94,10 @@ export default function Triage({ onOpenExplore }: { onOpenExplore: () => void })
 
   const dataset = results.oracles[oracle];
   const isSample = dataset.dataOrigin === "sample";
+  const evaluationRows = useMemo(
+    () => getEvaluationSummaryRows(evaluation, oracle),
+    [evaluation, oracle],
+  );
 
   const handleOracleChange = (nextOracle: OracleId) => {
     if (nextOracle === oracle) return;
@@ -290,6 +303,50 @@ export default function Triage({ onOpenExplore }: { onOpenExplore: () => void })
               +{(finalMetric.ourModel - finalMetric.linear).toFixed(2)} over Linear at 200 genes
             </p>
           </article>
+        </section>
+
+        {/* EVAL_REPORT summary: only populated from evaluated ML-core JSON. */}
+        <section className={glass}>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h2 className="font-semibold">EVAL_REPORT summary · {oracle}</h2>
+              <p className="mt-0.5 text-xs text-zinc-400">
+                Held-out CRISPRi metrics from the exported results JSON
+              </p>
+            </div>
+            <SampleBadge isSample={isSample} />
+          </div>
+          {!evaluationRows ? (
+            <p className="mt-4 rounded-2xl border border-dashed border-white/15 p-5 text-center text-sm text-zinc-400">
+              evaluation pending
+            </p>
+          ) : (
+            <div className="mt-4 overflow-x-auto rounded-2xl border border-white/10">
+              <table className="w-full min-w-[620px] text-left text-sm">
+                <thead className="bg-black/20 text-xs uppercase tracking-wide text-zinc-400">
+                  <tr>
+                    <th className="px-3 py-2.5 font-medium">Model</th>
+                    <th className="px-3 py-2.5 font-medium">PDS ↑</th>
+                    <th className="px-3 py-2.5 font-medium">DES ↑</th>
+                    <th className="px-3 py-2.5 font-medium">MAE ↓</th>
+                    <th className="px-3 py-2.5 font-medium">ALC-AUC ↑</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {evaluationRows.map((row) => (
+                    <tr key={row.model} className="border-t border-white/5">
+                      <td className="px-3 py-2.5 font-medium text-zinc-200">{row.model}</td>
+                      {[row.PDS, row.DES, row.MAE, row.ALC_AUC].map((value, index) => (
+                        <td key={`${row.model}-${index}`} className="px-3 py-2.5 font-mono tabular-nums text-zinc-300">
+                          {value === null ? "—" : value.toFixed(4)}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </section>
 
         {/* 10-Round Learning Curve + Uncertainty Hotspots */}
@@ -561,7 +618,7 @@ export default function Triage({ onOpenExplore }: { onOpenExplore: () => void })
               <SampleBadge isSample={isSample} />
             </div>
 
-            <div className="mt-4 flex flex-wrap items-center gap-2">
+            {(profiledGenes.length > 0 || currentBatch.length > 0) && <div className="mt-4 flex flex-wrap items-center gap-2">
               <label
                 htmlFor="perturbation-select"
                 className="text-xs font-medium text-zinc-400"
@@ -591,8 +648,13 @@ export default function Triage({ onOpenExplore }: { onOpenExplore: () => void })
                     ))}
                 </optgroup>
               </select>
-            </div>
+            </div>}
 
+            {!shiftProfile ? (
+              <div className="mt-5 rounded-2xl border border-dashed border-white/15 p-5 text-xs leading-relaxed text-zinc-400">
+                Gene-level shift profiles are not included in this evaluation JSON.
+              </div>
+            ) : <>
             <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-zinc-400">
               <span className="inline-flex items-center gap-1">
                 <Activity className="size-3.5 text-teal-300" />
@@ -690,6 +752,7 @@ export default function Triage({ onOpenExplore }: { onOpenExplore: () => void })
                 </ul>
               </>
             )}
+            </>}
           </article>
         </section>
       </div>

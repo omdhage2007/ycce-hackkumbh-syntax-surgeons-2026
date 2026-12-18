@@ -72,6 +72,48 @@ export interface TriageResultsFile {
   oracles: Record<OracleId, OracleTriageDataset>;
 }
 
+export interface MlCoreBaselineMetrics {
+  PDS?: number | null;
+  DES?: number | null;
+  delta_pearson_degs?: number | null;
+  MAE?: number | null;
+  spearman_rho_uncertainty_vs_error?: number | null;
+}
+
+export interface MlCoreDatasetResults {
+  status: string;
+  shape?: { observations?: number; genes?: number };
+  split?: { train_perturbations?: number; test_perturbations?: number; seed?: number };
+  baselines?: Record<string, MlCoreBaselineMetrics>;
+  active_learning?: {
+    PDS_curve?: number[];
+    labeled_counts?: number[];
+    ALC_AUC?: number | null;
+    final_metrics?: MlCoreBaselineMetrics;
+    uniform_random_5_seed_summary?: {
+      mean_ALC_AUC?: number | null;
+      runs?: Array<{ PDS_curve?: number[]; final_metrics?: MlCoreBaselineMetrics }>;
+    };
+    hard_disqualifier_pass?: boolean;
+  };
+}
+
+export interface MlCoreResultsFile {
+  schema_version: 1;
+  status: string;
+  generatedAt?: string;
+  seed?: number;
+  datasets?: Partial<Record<"K562_essential" | "RPE1_essential", MlCoreDatasetResults>>;
+}
+
+export interface EvaluationSummaryRow {
+  model: string;
+  PDS: number | null;
+  DES: number | null;
+  MAE: number | null;
+  ALC_AUC: number | null;
+}
+
 const K562_GENE_POOL: Array<[string, string]> = [
   // Round 1 (20)
   ["MYC", "Transcriptional Myc"], ["GATA1", "Erythroid TF"], ["BCR", "Kinase fusion"], ["ABL1", "Tyrosine kinase"],
@@ -469,7 +511,7 @@ export const SAMPLE_TRIAGE_RESULTS: TriageResultsFile = {
 export function getShiftProfileForGene(
   dataset: OracleTriageDataset,
   gene: string,
-): PerturbationShiftProfile {
+): PerturbationShiftProfile | undefined {
   const existing = dataset.perturbationShifts[gene];
   if (existing) return existing;
 
@@ -490,44 +532,207 @@ export function getShiftProfileForGene(
   return Object.values(dataset.perturbationShifts)[0];
 }
 
-function isValidResultsFile(raw: unknown): raw is TriageResultsFile {
-  if (!raw || typeof raw !== "object") return false;
-  const obj = raw as Record<string, unknown>;
-  const oracles = obj.oracles as Record<string, unknown> | undefined;
-  return Boolean(
-    obj.schemaVersion === "1.0" &&
-      oracles &&
-      oracles.K562 &&
-      oracles.RPE1,
-  );
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value));
 }
 
-/**
- * Load triage results JSON if provided (default `/triage-results.json` or
- * `VITE_TRIAGE_RESULTS_URL`), falling back offline-safely to the clearly
- * labelled sample fixture.
- */
-export async function loadTriageResults(): Promise<TriageResultsFile> {
-  const envUrl = (import.meta as { env?: Record<string, unknown> }).env
-    ?.VITE_TRIAGE_RESULTS_URL;
-  const targetUrl =
-    typeof envUrl === "string" && envUrl.trim()
-      ? envUrl.trim()
-      : "/triage-results.json";
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
 
-  const controller = new AbortController();
-  const timer = globalThis.setTimeout(() => controller.abort(), 2500);
-  try {
-    const res = await fetch(targetUrl, {
-      signal: controller.signal,
-      headers: { Accept: "application/json" },
-    });
-    if (!res.ok) return SAMPLE_TRIAGE_RESULTS;
-    const data: unknown = await res.json();
-    return isValidResultsFile(data) ? data : SAMPLE_TRIAGE_RESULTS;
-  } catch {
-    return SAMPLE_TRIAGE_RESULTS;
-  } finally {
-    globalThis.clearTimeout(timer);
+function isValidTriageFile(raw: unknown): raw is TriageResultsFile {
+  if (!isRecord(raw)) return false;
+  const oracles = raw.oracles;
+  return raw.schemaVersion === "1.0" && isRecord(oracles) && Boolean(oracles.K562 && oracles.RPE1);
+}
+
+function isEvaluatedMlCoreFile(raw: unknown): raw is MlCoreResultsFile {
+  if (!isRecord(raw) || raw.schema_version !== 1) return false;
+  if (raw.status !== "complete" && raw.status !== "evaluated") return false;
+  const datasets = raw.datasets;
+  if (!isRecord(datasets)) return false;
+  return ["K562_essential", "RPE1_essential"].some((key) => {
+    const dataset = datasets[key];
+    return isRecord(dataset) && dataset.status === "evaluated";
+  });
+}
+
+function average(values: unknown[]): number | null {
+  const finite = values.filter(isFiniteNumber);
+  return finite.length ? finite.reduce((sum, value) => sum + value, 0) / finite.length : null;
+}
+
+function toOracleDataset(
+  oracle: OracleId,
+  rawDataset: MlCoreDatasetResults,
+  topLevelSeed?: number,
+): OracleTriageDataset | null {
+  const baselines = rawDataset.baselines;
+  const active = rawDataset.active_learning;
+  if (rawDataset.status !== "evaluated" || !baselines || !active) return null;
+
+  const activeModel = baselines["Co-expression MLP deep ensemble"];
+  const ridge = baselines["Ridge-Linear (control co-expression)"];
+  const mean = baselines["Perturbation-Mean"];
+  const zero = baselines["Control (zero)"];
+  const pdsCurve = active.PDS_curve;
+  const labeledCounts = active.labeled_counts;
+  const randomRuns = active.uniform_random_5_seed_summary?.runs ?? [];
+  if (
+    !activeModel || !ridge || !mean || !zero ||
+    !isFiniteNumber(activeModel.PDS) || !isFiniteNumber(activeModel.MAE) ||
+    !isFiniteNumber(ridge.PDS) || !Array.isArray(pdsCurve) ||
+    !Array.isArray(labeledCounts) || pdsCurve.length < 2 ||
+    labeledCounts.length !== pdsCurve.length || !randomRuns.length
+  ) return null;
+
+  const randomCurve = pdsCurve.map((_, index) =>
+    average(randomRuns.map((run) => run.PDS_curve?.[index])),
+  );
+  if (randomCurve.some((value) => value === null)) return null;
+
+  const learningCurve: LearningCurvePoint[] = pdsCurve.map((ourModel, index) => ({
+    round: index,
+    genesEvaluated: labeledCounts[index],
+    ourModel,
+    random: randomCurve[index] as number,
+    // Ridge is a fixed held-out baseline; repeat its measured score as the
+    // reference line across the acquisition curve.
+    linear: ridge.PDS as number,
+  }));
+  const roundsTotal = learningCurve.length - 1;
+  const trainCount = rawDataset.split?.train_perturbations;
+  const testCount = rawDataset.split?.test_perturbations;
+  const hardGate = active.hard_disqualifier_pass;
+
+  return {
+    oracle,
+    cellLineName: oracle === "K562" ? "K562 (CRISPRi)" : "RPE1 (CRISPRi)",
+    assayContext: `Replogle et al. CRISPRi pseudobulk · held-out perturbations${
+      isFiniteNumber(testCount) ? ` · ${testCount} test` : ""
+    }`,
+    metricLabel: "Perturbation discrimination score (PDS)",
+    roundsTotal,
+    batchSize: 20,
+    dataOrigin: "results-json",
+    sourceNote: `Measured evaluation JSON${
+      isFiniteNumber(topLevelSeed) ? ` · seed ${topLevelSeed}` : ""
+    }${isFiniteNumber(trainCount) ? ` · ${trainCount} train perturbations` : ""} · PDS gate ${hardGate === true ? "passed" : hardGate === false ? "failed" : "unreported"}.`,
+    learningCurve,
+    batches: {},
+    hotspots: [],
+    perturbationShifts: {},
+  };
+}
+
+/** Convert evaluated ML-core metrics without carrying any sample genes/scores into real data. */
+export function adaptMlCoreResults(raw: unknown): TriageResultsFile | null {
+  if (!isEvaluatedMlCoreFile(raw)) return null;
+  const generatedAt = typeof raw.generatedAt === "string" ? raw.generatedAt : "unknown";
+  const datasets = raw.datasets ?? {};
+  const k562 = datasets.K562_essential
+    ? toOracleDataset("K562", datasets.K562_essential, raw.seed)
+    : null;
+  const rpe1 = datasets.RPE1_essential
+    ? toOracleDataset("RPE1", datasets.RPE1_essential, raw.seed)
+    : null;
+  if (!k562 && !rpe1) return null;
+
+  return {
+    schemaVersion: "1.0",
+    dataOrigin: "results-json",
+    generatedAt,
+    // If only one oracle has been evaluated, the other remains explicitly
+    // sample-origin and keeps its sample badge rather than borrowing values.
+    oracles: {
+      K562: k562 ?? SAMPLE_TRIAGE_RESULTS.oracles.K562,
+      RPE1: rpe1 ?? SAMPLE_TRIAGE_RESULTS.oracles.RPE1,
+    },
+  };
+}
+
+function asMetric(value: unknown): number | null {
+  return isFiniteNumber(value) ? value : null;
+}
+
+/** Return the compact EVAL_REPORT comparison table for a single evaluated oracle. */
+export function getEvaluationSummaryRows(
+  results: MlCoreResultsFile | null,
+  oracle: OracleId,
+): EvaluationSummaryRow[] | null {
+  if (!results || !isEvaluatedMlCoreFile(results)) return null;
+  const dataset = results.datasets?.[oracle === "K562" ? "K562_essential" : "RPE1_essential"];
+  if (!dataset || dataset.status !== "evaluated" || !dataset.baselines || !dataset.active_learning) return null;
+
+  const baselines = dataset.baselines;
+  const active = dataset.active_learning;
+  const randomRuns = active.uniform_random_5_seed_summary?.runs ?? [];
+  const randomMetrics = (field: keyof MlCoreBaselineMetrics) =>
+    average(randomRuns.map((run) => run.final_metrics?.[field]));
+
+  const modelRows = [
+    { model: "Control", metrics: baselines["Control (zero)"], auc: null },
+    { model: "Perturbation-Mean", metrics: baselines["Perturbation-Mean"], auc: null },
+    { model: "Ridge-Linear", metrics: baselines["Ridge-Linear (control co-expression)"], auc: null },
+    {
+      model: "Co-expression MLP (active)",
+      metrics: baselines["Co-expression MLP deep ensemble"],
+      auc: asMetric(active.ALC_AUC),
+    },
+    {
+      model: "Uniform Random (5 seeds)",
+      metrics: null,
+      auc: asMetric(active.uniform_random_5_seed_summary?.mean_ALC_AUC),
+    },
+  ];
+
+  return modelRows.map(({ model, metrics, auc }) => ({
+    model,
+    PDS: metrics ? asMetric(metrics.PDS) : model.startsWith("Uniform") ? randomMetrics("PDS") : null,
+    DES: metrics ? asMetric(metrics.DES) : model.startsWith("Uniform") ? randomMetrics("DES") : null,
+    MAE: metrics ? asMetric(metrics.MAE) : model.startsWith("Uniform") ? randomMetrics("MAE") : null,
+    ALC_AUC: auc,
+  }));
+}
+
+const envUrl = (import.meta as { env?: Record<string, unknown> }).env
+  ?.VITE_TRIAGE_RESULTS_URL;
+const resultsUrl =
+  typeof envUrl === "string" && envUrl.trim()
+    ? envUrl.trim()
+    : "/ml_core_results.json";
+let payloadPromise: Promise<unknown | null> | null = null;
+
+async function loadRawResultsPayload(): Promise<unknown | null> {
+  if (!payloadPromise) {
+    payloadPromise = (async () => {
+      const controller = new AbortController();
+      const timer = globalThis.setTimeout(() => controller.abort(), 2500);
+      try {
+        const response = await fetch(resultsUrl, {
+          signal: controller.signal,
+          headers: { Accept: "application/json" },
+        });
+        return response.ok ? await response.json() as unknown : null;
+      } catch {
+        return null;
+      } finally {
+        globalThis.clearTimeout(timer);
+      }
+    })();
   }
+  return payloadPromise;
+}
+
+/** Evaluated ML results for summary tables; null means evaluation is pending. */
+export async function loadMlCoreResults(): Promise<MlCoreResultsFile | null> {
+  const raw = await loadRawResultsPayload();
+  return isEvaluatedMlCoreFile(raw) ? raw : null;
+}
+
+/** Load a native triage file or adapt evaluated ML-core JSON, sample fallback otherwise. */
+export async function loadTriageResults(): Promise<TriageResultsFile> {
+  const raw = await loadRawResultsPayload();
+  if (isValidTriageFile(raw)) return raw;
+  return adaptMlCoreResults(raw) ?? SAMPLE_TRIAGE_RESULTS;
 }
