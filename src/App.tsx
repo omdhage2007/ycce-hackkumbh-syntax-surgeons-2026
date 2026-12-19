@@ -174,7 +174,7 @@ export default function App() {
   );
 
   if (page === "landing") return (<div className="min-h-screen bg-[#f7f8f5] font-sans">{nav}<Suspense fallback={<RouteLoadingFallback />}><Landing onLogin={() => go(user ? "triage" : "login")} onJudgeDemo={handleLogin} onScience={() => go("science")} /></Suspense></div>);
-  if (page === "triage") return (<div className="min-h-screen bg-[#07110f] font-sans">{nav}<Suspense fallback={<RouteLoadingFallback />}><Triage onOpenExplore={() => go("lab")} /></Suspense></div>);
+  if (page === "triage") return (<div className="min-h-screen bg-[#07110f] font-sans">{nav}<Suspense fallback={<RouteLoadingFallback />}><Triage /></Suspense></div>);
   if (page === "science") return (<div className="min-h-screen bg-[#f7f8f5] font-sans">{nav}<Suspense fallback={<RouteLoadingFallback />}><Science onLogin={() => go(user ? "triage" : "login")} /></Suspense></div>);
   if (page === "login") return (<div className="min-h-screen bg-[#f7f8f5] font-sans">{nav}<Suspense fallback={<RouteLoadingFallback />}><Login notice={notice} onLogin={handleLogin} onBack={() => go("landing")} /></Suspense></div>);
   if (page === "analytics") return (<div className="min-h-screen bg-[#07110f] font-sans">{nav}<Suspense fallback={<RouteLoadingFallback />}><Analytics run={run} saved={saved} onSave={saveRun} onOpenLab={() => go("lab")} /></Suspense></div>);
