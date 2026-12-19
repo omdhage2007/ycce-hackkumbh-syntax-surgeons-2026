@@ -8,7 +8,28 @@ type State = { run_id: string; status: string; progress: { stage: string; round:
 const API = (import.meta as ImportMeta & { env: Record<string, string> }).env.VITE_ORACLE_API_URL?.replace(/\/$/, "") ?? "";
 const fixed = (value: number | null | undefined) => value == null || !Number.isFinite(value) ? "N/A" : value.toFixed(6);
 
+type Link = "checking" | "online" | "offline" | "unconfigured";
+
+async function probeBackend(): Promise<boolean> {
+  if (!API) return false;
+  try {
+    const response = await fetch(`${API}/health`, { signal: AbortSignal.timeout(4000) });
+    if (!response.ok) return false;
+    const body = await response.json().catch(() => null) as { api?: string } | null;
+    return body?.api === "ok";
+  } catch { return false; }
+}
+
+function explain(err: unknown): string {
+  const message = err instanceof Error ? err.message : String(err);
+  if (/h5ad|replogle_2022|download_data/i.test(message)) return "The live API is reachable, but its Replogle H5AD data files are not installed, so a fresh blind split cannot run here.";
+  const network = err instanceof TypeError || (err instanceof DOMException && (err.name === "TimeoutError" || err.name === "AbortError"));
+  if (network || /failed to fetch|networkerror|load failed|unexpected token|is not valid json/i.test(message)) return "The live backend could not be reached.";
+  return message;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  if (!API) throw new Error("The live backend is not configured for this deployment.");
   const response = await fetch(`${API}${path}`, { ...init, signal: init?.signal ?? AbortSignal.timeout(15000), headers: { "Content-Type": "application/json", ...init?.headers } });
   if (!response.ok) { const body = await response.json().catch(() => ({})); throw new Error(body.detail ?? `API request failed (${response.status})`); }
   return response.json() as Promise<T>;
@@ -19,13 +40,22 @@ export default function LiveOracleTest() {
   const [seedText, setSeedText] = useState("999");
   const [state, setState] = useState<State | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [link, setLink] = useState<Link>(API ? "checking" : "unconfigured");
   const busy = state?.status === "running";
+  const ready = link === "online";
   const selectedRound = Math.max(1, Math.min(state?.progress.round ?? 1, 10));
+  useEffect(() => {
+    if (!API) return;
+    let mounted = true;
+    void probeBackend().then(ok => { if (mounted) setLink(ok ? "online" : "offline"); });
+    return () => { mounted = false; };
+  }, []);
   useEffect(() => {
     const runId = state?.run_id;
     if (!busy || !runId) return;
     let mounted = true;
-    const timer = window.setInterval(() => { void request<State>(`/live-runs/${runId}`).then((next) => { if (mounted) setState(next); }).catch((err: Error) => { if (mounted) setError(err.message); }); }, 1000);
+    let misses = 0;
+    const timer = window.setInterval(() => { void request<State>(`/live-runs/${runId}`).then((next) => { misses = 0; if (mounted) setState({ ...next, run_id: runId }); }).catch((err: unknown) => { misses += 1; if (mounted && misses >= 3) { setLink("offline"); setState(current => current ? { ...current, status: "failed", error: explain(err) } : current); } }); }, 1000);
     return () => { mounted = false; window.clearInterval(timer); };
   }, [busy, state?.run_id]);
   const curves = useMemo(() => {
@@ -40,10 +70,11 @@ export default function LiveOracleTest() {
     try {
       const started = await request<{ run_id: string; status: string }>("/live-runs", { method: "POST", body: JSON.stringify({ oracle, seed: Number(seedText) }) });
       setState({ run_id: started.run_id, status: started.status, progress: { stage: "queued", round: 0 }, batches: [], curve: [], result: null, error: null });
-    } catch (err) { setError(err instanceof Error ? err.message : "Could not start live run"); }
+    } catch (err) { setError(explain(err)); }
   }
-  async function cancel() { if (!state) return; try { await request(`/live-runs/${state.run_id}/cancel`, { method: "POST" }); } catch (err) { setError(err instanceof Error ? err.message : "Cancel failed"); } }
-  async function reset() { if (state) { try { await request(`/live-runs/${state.run_id}`, { method: "DELETE" }); } catch { /* local view can still reset if the API is unavailable */ } } setState(null); setError(null); }
+  async function cancel() { if (!state) return; try { await request(`/live-runs/${state.run_id}/cancel`, { method: "POST" }); } catch (err) { setError(explain(err)); } }
+  function reset() { const runId = state?.run_id; setState(null); setError(null); if (runId && ready) void request(`/live-runs/${runId}`, { method: "DELETE" }).catch(() => { /* local view already reset; API may be unavailable */ }); }
+  async function retry() { setError(null); setLink("checking"); setLink((await probeBackend()) ? "online" : "offline"); }
   const download = () => {
     if (!state?.result) return;
     const r = state.result;
@@ -55,8 +86,10 @@ export default function LiveOracleTest() {
   return <section className="rounded-3xl border border-teal-300/25 bg-[#0b1a16] p-5 shadow-xl sm:p-7" aria-labelledby="live-oracle-title">
     <div className="flex flex-wrap items-start justify-between gap-4"><div><div className="flex items-center gap-2 text-teal-200"><Activity className="size-4"/><span className="text-xs font-semibold uppercase tracking-wider">Experimental · actual model execution</span></div><h2 id="live-oracle-title" className="mt-2 text-2xl font-semibold text-white">Live Oracle Test</h2><p className="mt-1 max-w-3xl text-sm text-zinc-300">Fresh blind target split; oracle labels stay server-side and only selected batches are revealed. Bootstrap disagreement is calibrated on validation labels to expected absolute delta-y error. The acquisition policy is selected separately for each oracle from paired 20-seed validation. The historical seed-42 full-training benchmark remains primary while live validation results generalize inconsistently across seeds.</p></div>
       {result && <button onClick={download} className="inline-flex items-center gap-2 rounded-lg border border-white/20 px-3 py-2 text-sm text-white hover:bg-white/10"><Download className="size-4"/>Download EVAL_REPORT.md</button>}</div>
-    <div className="mt-5 flex flex-wrap items-end gap-3"><label className="grid gap-1 text-xs text-zinc-300">Hidden oracle<select value={oracle} onChange={e => setOracle(e.target.value)} disabled={busy} className="rounded-lg border border-white/20 bg-[#07110f] px-3 py-2 text-sm text-white"><option>K562</option><option>RPE1</option></select></label><label className="grid gap-1 text-xs text-zinc-300">Fresh split seed<input type="number" min="0" max="4294967295" step="1" inputMode="numeric" value={seedText} onChange={e => setSeedText(e.target.value)} disabled={busy} aria-label="Fresh blind split seed" className="w-44 rounded-lg border border-white/20 bg-[#07110f] px-3 py-2 text-sm text-white"/></label><button disabled={busy} onClick={() => setSeedText(String(Math.floor(Math.random()*4294967296)))} className="rounded-lg border border-white/20 px-3 py-2 text-sm text-white disabled:opacity-50">Random seed</button><button onClick={busy ? cancel : run} className="inline-flex items-center gap-2 rounded-lg bg-teal-300 px-4 py-2 text-sm font-semibold text-teal-950 hover:bg-teal-200">{busy ? <><Square className="size-4"/>Cancel</> : <><Play className="size-4"/>Run 10-Round Live Loop</>}</button><button onClick={() => void reset()} disabled={busy} className="inline-flex items-center gap-2 rounded-lg border border-white/20 px-3 py-2 text-sm text-white disabled:opacity-50"><RotateCcw className="size-4"/>Reset</button></div>
-    {(error || state?.error) && <p role="alert" className="mt-3 rounded-lg border border-rose-300/30 bg-rose-950/40 p-3 text-sm text-rose-200">{error ?? state?.error}. Check the live API and retry.</p>}
+    <div className="mt-5 flex flex-wrap items-end gap-3"><label className="grid gap-1 text-xs text-zinc-300">Hidden oracle<select value={oracle} onChange={e => setOracle(e.target.value)} disabled={busy} className="rounded-lg border border-white/20 bg-[#07110f] px-3 py-2 text-sm text-white"><option>K562</option><option>RPE1</option></select></label><label className="grid gap-1 text-xs text-zinc-300">Fresh split seed<input type="number" min="0" max="4294967295" step="1" inputMode="numeric" value={seedText} onChange={e => setSeedText(e.target.value)} disabled={busy} aria-label="Fresh blind split seed" className="w-44 rounded-lg border border-white/20 bg-[#07110f] px-3 py-2 text-sm text-white"/></label><button disabled={busy} onClick={() => setSeedText(String(Math.floor(Math.random()*4294967296)))} className="rounded-lg border border-white/20 px-3 py-2 text-sm text-white disabled:opacity-50">Random seed</button><button onClick={busy ? cancel : run} disabled={!busy && !ready} title={!busy && !ready ? "Live backend unavailable" : undefined} className="inline-flex items-center gap-2 rounded-lg bg-teal-300 px-4 py-2 text-sm font-semibold text-teal-950 hover:bg-teal-200 disabled:cursor-not-allowed disabled:opacity-50">{busy ? <><Square className="size-4"/>Cancel</> : <><Play className="size-4"/>Run 10-Round Live Loop</>}</button><button onClick={reset} disabled={busy} className="inline-flex items-center gap-2 rounded-lg border border-white/20 px-3 py-2 text-sm text-white disabled:opacity-50"><RotateCcw className="size-4"/>Reset</button></div>
+    {(link === "unconfigured" || link === "offline") && <div role="status" className="mt-4 rounded-xl border border-amber-300/30 bg-amber-950/30 p-4 text-sm text-amber-100"><p className="font-semibold">Live backend unavailable · experimental feature offline</p><p className="mt-1 text-amber-100/80">{link === "unconfigured" ? "This deployment has no Oracle API configured." : "The configured Oracle API did not respond."} Fresh blind-split runs are disabled. The evaluated historical results (seed-42 full-training benchmark exported as JSON) remain the primary evidence on this page and are unaffected.</p>{link === "offline" && <button onClick={() => void retry()} className="mt-3 inline-flex items-center gap-2 rounded-lg border border-amber-200/40 px-3 py-1.5 text-xs font-semibold text-amber-100 hover:bg-amber-200/10"><RotateCcw className="size-3.5"/>Retry connection</button>}</div>}
+    {link === "checking" && <p role="status" className="mt-4 text-xs text-zinc-400">Checking live backend…</p>}
+    {(error || state?.error) && <p role="alert" className="mt-3 rounded-lg border border-rose-300/30 bg-rose-950/40 p-3 text-sm text-rose-200">{error ?? explain(state?.error)} Historical results remain the primary, evaluated evidence.</p>}
     {state && <div className="mt-5 rounded-xl border border-white/10 bg-black/20 p-4"><div className="flex flex-wrap justify-between gap-2 text-sm text-zinc-200"><span>Status: <b className="text-teal-200">{state.status === "running" ? state.progress.stage : state.status}</b></span><span>Round {Math.min(state.progress.round || 1,10)}/10</span></div><div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-5">{["training","selecting","revealing","retraining","evaluating"].map(step => <div key={step} className={`rounded-lg px-2 py-2 text-center text-xs capitalize ${state.progress.stage === step ? "bg-teal-300 text-teal-950" : "bg-white/5 text-zinc-400"}`}>{step}</div>)}</div>{state.status === "running" && <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full bg-teal-300 transition-all" style={{width:`${Math.min(100, (state.progress.round/10)*100)}%`}}/></div>}</div>}
     {result && <><div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{[["Stage 1 PDS",result.stage1_PDS], ["Perturbation-Mean PDS",result.perturbation_mean_PDS], ["Ridge PDS",result.ridge_PDS], ["Round 10 PDS",result.round10_PDS], ["Active ALC-AUC",result.active_ALC_AUC], ["Random ALC-AUC",result.random_ALC_AUC], ["ALC margin",result.ALC_margin], ["Spearman rho",result.spearman_rho]].map(([label,value]) => <div key={String(label)} className="rounded-xl border border-white/10 bg-black/20 p-3"><div className="text-xs text-zinc-400">{label}</div><div className="mt-1 font-mono text-lg text-white">{fixed(value as number | null)}</div></div>)}</div><div className="mt-3 flex flex-wrap gap-2 text-xs"><span className={`rounded-full px-3 py-1 ${pdsPass ? "bg-emerald-400/15 text-emerald-200" : "bg-rose-400/15 text-rose-200"}`}>PDS vs Mean: {pdsPass ? "PASS" : "FAIL"}</span><span className={`rounded-full px-3 py-1 ${result.ALC_margin > 0 ? "bg-emerald-400/15 text-emerald-200" : "bg-rose-400/15 text-rose-200"}`}>ALC vs Random: {result.ALC_margin > 0 ? "PASS" : "FAIL"}</span><span className="rounded-full bg-white/10 px-3 py-1 text-zinc-200">{result.runtime_seconds.toFixed(2)} sec</span><span className="rounded-full bg-white/10 px-3 py-1 text-zinc-200">Blind overlap: {result.split.overlap}</span></div>
     <div className="mt-5 h-64 rounded-xl border border-white/10 bg-black/20 p-3">{curves.length ? <ResponsiveContainer width="100%" height="100%"><LineChart data={curves}><CartesianGrid strokeDasharray="3 3" stroke="#33423e"/><XAxis dataKey="round" stroke="#9ca3af"/><YAxis domain={[0,1]} stroke="#9ca3af"/><Tooltip/><Legend/><Line dataKey="active" stroke="#5eead4" name="Active"/><Line dataKey="random" stroke="#fbbf24" name="Uniform Random"/><Line dataKey="ridge" stroke="#93c5fd" name="Ridge ceiling" strokeDasharray="5 5"/></LineChart></ResponsiveContainer> : <p className="p-4 text-sm text-zinc-400">Learning curve points appear as each blind-test evaluation completes.</p>}</div>

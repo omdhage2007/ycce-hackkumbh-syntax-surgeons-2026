@@ -46,3 +46,11 @@ CELL_DATA_DIR=/srv/cellscope-data uvicorn backend.main:app --host 0.0.0.0 --port
 ```
 
 The export locations default to `public/gene_predictions.json` and `public/ml_core_results.json`. `GENE_PREDICTIONS_PATH` and `ML_RESULTS_PATH` can override those paths.
+
+## Frontend without the API
+
+The frontend never requires this API. Historical results (`public/*.json`, `EVAL_REPORT.md`) are the primary evidence and are served as static files.
+
+When `VITE_ORACLE_API_URL` is unset, or the API does not answer `GET /health`, the Live Oracle Test panel shows an "experimental feature offline" notice, disables **Run 10-Round Live Loop**, and offers **Retry connection** when a URL is configured. If the API is reachable but the Replogle H5AD files are missing, a run ends with a "data files are not installed" message instead of a server path.
+
+`GET /live-runs/{run_id}` does not echo `run_id`; the frontend keeps the id returned by `POST /live-runs` while polling.
